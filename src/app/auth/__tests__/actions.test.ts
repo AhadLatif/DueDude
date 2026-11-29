@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const signInWithPasswordMock = vi.fn();
+const signUpMock = vi.fn();
+const ensureUserProfileMock = vi.fn();
+const redirectMock = vi.fn((url: string) => {
+  throw new Error(`NEXT_REDIRECT:${url}`);
+});
+
+vi.mock("next/headers", () => ({
+  headers: vi.fn(async () => new Headers({ host: "localhost:3000" })),
+}));
+
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => redirectMock(url),
+}));
+
+vi.mock("@/lib/supabase/server", () => ({
+  createSupabaseServerClient: vi.fn(async () => ({
+    auth: {
+      signInWithPassword: signInWithPasswordMock,
+      signUp: signUpMock,
+    },
+  })),
+}));
+
+vi.mock("@/lib/auth/profile", () => ({
+  ensureUserProfile: (seed: unknown) => ensureUserProfileMock(seed),
+}));
+
+describe("Auth Server Actions security & enumeration guards (Audit A7 & §2.1)", () => {
+  beforeEach(() => {
+    vi.unstubAllEnvs();
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://duedude.vercel.app");
+    signInWithPasswordMock.mockReset();
+    signUpMock.mockReset();
+    ensureUserProfileMock.mockReset();
+    redirectMock.mockClear();
+  });
+
+  it("signupAction skips ensureUserProfile before email verification and prevents duplicate-email 500 oracle", async () => {
+    const { signupAction } = await import("../actions");
+
+    // Simulate Supabase's obfuscated duplicate-email response (fake user ID, session: null)
+    signUpMock.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          email: "existing@example.com",
+          identities: [],
+        },
+        session: null,
+      },
+      error: null,
+    });
+
+    const form = new FormData();
+    form.set("fullName", "Ali\u202E Raza");
+    form.set("email", "Existing@Example.com");
+    form.set("password", "strong-password-123");
+    form.set("next", "/invite/abc1234567890123");
+
+    const res = await signupAction({ status: "idle" }, form);
+    expect(res.status).toBe("check_email");
+    // Must NEVER write to public.users before verification
+    expect(ensureUserProfileMock).not.toHaveBeenCalled();
+    // Bidi override character should be stripped before metadata reaches Supabase Auth.
+    expect(signUpMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "existing@example.com",
+        options: expect.objectContaining({
+          data: { full_name: "Ali Raza" },
+        }),
+      }),
+    );
+  });
+
+  it("signupAction syncs profile and redirects when auto-confirm session is active", async () => {
+    const { signupAction } = await import("../actions");
+
+    signUpMock.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "11111111-1111-4111-8111-111111111111",
+          email: "ali@example.com",
+        },
+        session: { access_token: "jwt" },
+      },
+      error: null,
+    });
+    ensureUserProfileMock.mockResolvedValueOnce(undefined);
+
+    const form = new FormData();
+    form.set("fullName", "Ali Raza");
+    form.set("email", "ali@example.com");
+    form.set("password", "strong-password-123");
+
+    await expect(signupAction({ status: "idle" }, form)).rejects.toThrow(
+      "NEXT_REDIRECT:/dashboard",
+    );
+    expect(ensureUserProfileMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("loginAction normalizes credential/confirmation errors and catches DB profile errors cleanly", async () => {
+    const { loginAction } = await import("../actions");
+
+    signInWithPasswordMock.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 400, message: "Email not confirmed" },
+    });
+
+    const form = new FormData();
+    form.set("email", "ali@example.com");
+    form.set("password", "wrong");
+
+    const unconfirmedRes = await loginAction({ status: "idle" }, form);
+    expect(unconfirmedRes).toEqual({
+      status: "error",
+      message: "Invalid email or password.",
+    });
+
+    // DB failure inside ensureUserProfile must return clean form error instead of unhandled 500
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    signInWithPasswordMock.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "11111111-1111-4111-8111-111111111111",
+          email: "ali@example.com",
+          user_metadata: { full_name: "Ali Raza" },
+        },
+      },
+      error: null,
+    });
+    ensureUserProfileMock.mockRejectedValueOnce(new Error("DB down"));
+
+    const dbFailRes = await loginAction({ status: "idle" }, form);
+    expect(dbFailRes).toEqual({
+      status: "error",
+      message: "Could not complete sign-in right now. Please try again.",
+    });
+    errSpy.mockRestore();
+  });
+});
+
