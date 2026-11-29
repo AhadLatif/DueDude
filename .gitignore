@@ -18,7 +18,6 @@ coverage/
 # Vercel & local tooling
 .vercel/
 .code-notes/
-docs/design-system/
 *.tsbuildinfo
 next-env.d.ts
 
