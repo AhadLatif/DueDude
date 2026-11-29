@@ -1,0 +1,278 @@
+@import "tailwindcss";
+
+/* Design tokens shared across mobile sheets, desktop workspace views, and UI primitives. */
+:root {
+  /* Core Surfaces & Backgrounds */
+  --color-background-dark: #111111;
+  --color-background-sheet: #ffffff;
+  --color-background-form-dark: #121317;
+  --color-surface-navigation: #f3f4f6;
+  --color-surface-avatar: #f5f5f5;
+  --color-surface-form: #f4f3f8;
+  --color-surface-dark-card: #1c1c1e;
+  --color-surface-dark-card-alt: #151516;
+
+  /* Text Hierarchy */
+  --color-text-primary: #171717;
+  --color-text-primary-alt: #18181b;
+  --color-text-secondary: #737373;
+  --color-text-form-label: #52525b;
+  --color-text-on-dark-muted: #a3a3a3;
+  --color-neutral-38: #52525b;
+  --color-neutral-18: #737373;
+
+  /* Borders & Actions */
+  --color-border-navigation: #e5e7eb;
+  --color-border-subtle: #e5e5e5;
+  --color-action-disabled: #e5e5ea;
+  --color-neutral-09: rgba(255, 255, 255, 0.1);
+  --color-neutral-21: rgba(255, 255, 255, 0.05);
+
+  /* Semantic Balance & Validation Status */
+  --color-status-active: #10b981;
+  --color-balance-positive: #059669;
+  --color-balance-positive-highlight: #00ffc2;
+  --color-balance-negative: #ef4444;
+  --color-status-owed-bg: #d1fae5;
+  --color-status-owed-text: #065f46;
+  --color-status-owes-bg: #ffe4e6;
+  --color-status-owes-text: #be123c;
+  --color-status-settled-bg: #dcfce7;
+  --color-status-settled-text: #15803d;
+  --color-status-neutral-bg: #f4f4f5;
+  --color-status-warning-bg: #fffbeb;
+  --color-status-warning-text: #92400e;
+  --color-status-validation-error: #ba1a1a;
+
+  /* Category Badges (6 MVP Categories) */
+  --color-category-food-bg: #fef3c7;
+  --color-category-food-text: #b45309;
+  --color-category-rent-bg: #f3e8ff;
+  --color-category-rent-text: #6b21a8;
+  --color-category-transport-bg: #e0f2fe;
+  --color-category-transport-text: #0369a1;
+  --color-category-utilities-bg: #ccfbf1;
+  --color-category-utilities-text: #0f766e;
+  --color-category-entertainment-bg: #fce7f3;
+  --color-category-entertainment-text: #9d174d;
+  --color-category-other-bg: #f4f4f5;
+  --color-category-other-text: #52525b;
+
+  /* Radii */
+  --radius-small: 12px;
+  --radius-card: 16px;
+  --radius-medium: 20px;
+  --radius-sheet: 36px;
+  --radius-pill: 9999px;
+
+  /* Observed Elevation Stacks */
+  --shadow-observed-01: 0px 1px 2px 0px rgba(0, 0, 0, 0.05);
+  --shadow-observed-02: 0px 10px 15px -3px rgba(0, 0, 0, 0.1), 0px 4px 6px -4px rgba(0, 0, 0, 0.1);
+  --shadow-observed-12: 0px -12px 40px 0px rgba(0, 0, 0, 0.35);
+  --shadow-observed-13: 0px 4px 6px -1px rgba(0, 0, 0, 0.1), 0px 2px 4px -2px rgba(0, 0, 0, 0.1);
+}
+
+@theme inline {
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  background-color: var(--color-background-dark);
+  color: var(--color-background-sheet);
+  font-family: var(--font-sans);
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+/* Native <dialog> modal scroll containment, backdrop, and @starting-style entry/exit transitions. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.sheet-dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.26s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.sheet-dialog::backdrop {
+  background-color: rgba(17, 17, 17, 0);
+  backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.sheet-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.sheet-dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+dialog.sheet-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(17, 17, 17, 0.65);
+  backdrop-filter: blur(4px);
+}
+
+@starting-style {
+  dialog.sheet-dialog[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(17, 17, 17, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.sheet-dialog {
+    transform: translateY(100%);
+  }
+
+  dialog.sheet-dialog[open]:where(:not([data-closing])) {
+    transform: translateY(0);
+  }
+
+  @starting-style {
+    dialog.sheet-dialog[open]:where(:not([data-closing])) {
+      transform: translateY(100%);
+    }
+  }
+
+  @media (min-width: 768px) {
+    dialog.sheet-dialog {
+      transform: translateY(16px) scale(0.98);
+    }
+
+    dialog.sheet-dialog[open]:where(:not([data-closing])) {
+      transform: translateY(0) scale(1);
+    }
+
+    @starting-style {
+      dialog.sheet-dialog[open]:where(:not([data-closing])) {
+        transform: translateY(16px) scale(0.98);
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.sheet-dialog,
+  dialog.sheet-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* Expands compact icon buttons to a 44x44px hit area on touch screens without changing visual size. */
+@media (pointer: coarse) {
+  .touch-target {
+    position: relative;
+  }
+
+  .touch-target::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+}
+
+/* Hides labels visually while keeping them readable by screen readers (avoids display: none). */
+.visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+/* Anchors the date-picker popover below its trigger on desktop while centering it on narrow screens. */
+[popover].duedude-calendar-popover {
+  margin: auto;
+}
+
+@media (min-width: 640px) {
+  @supports (position-area: block-end) {
+    [popover].duedude-calendar-popover {
+      inset: auto;
+      margin: 6px 0 0 0;
+      position-area: block-end span-inline-end;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+}
+
+/* Smooth height reveal for native <details> accordions (used for the Deleted Items drawer). */
+.duedude-accordion summary {
+  list-style: none;
+}
+
+.duedude-accordion summary::-webkit-details-marker {
+  display: none;
+}
+
+.duedude-accordion::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.duedude-accordion:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duedude-accordion::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+@keyframes duedude-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+/* Preserves a visible active-tab border in Windows High Contrast (forced-colors) mode. */
+@media (forced-colors: active) {
+  [role="tab"][aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
