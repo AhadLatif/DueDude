@@ -1,22 +1,18 @@
 "use server";
 
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import {
   type DbTx,
   lockGroupInTx,
+  lockUserInTx,
   MAX_ACTIVE_GROUPS_PER_USER,
   MAX_ACTIVE_MEMBERS_PER_GROUP,
 } from "@/db/locks";
-import {
-  expenses,
-  expenseSplits,
-  groupMembers,
-  groups,
-  settlements,
-} from "@/db/schema";
+import { expenses, groupMembers, groups, settlements, users } from "@/db/schema";
 import {
   AuthGuardError,
   requireAuth,
@@ -27,17 +23,27 @@ import {
   type ActionErrorCode,
   toActionFailure,
 } from "@/lib/errors/action-error";
+import { computeGroupBalancesInTx } from "@/lib/groups/group-tx";
+import {
+  computeMovedPinnedIds,
+  computeToggledPinnedIds,
+  extractPinnedGroupIds,
+  MAX_PINNED_GROUPS,
+} from "@/lib/groups/pinned-groups";
 import { generateInviteToken } from "@/lib/groups/server-token";
+import { appendRouteToast } from "@/lib/toast-events";
 import {
   assertGroupCanBeDeleted,
   assertMemberCanLeave,
-  computeNetBalances,
   formatPaisaToPkr,
   LedgerError,
   selectNextOwnerOnLeave,
 } from "@/lib/ledger";
 import {
   createGroupSchema,
+  fullNameSchema,
+  type GroupPinOperation,
+  groupPinInputSchema,
   inviteTokenSchema,
   uuidSchema,
 } from "@/lib/validation";
@@ -57,81 +63,30 @@ function toGroupActionFailure(err: unknown, fallback: string): GroupActionResult
   };
 }
 
-// Recomputes every member's net balance inside an active group lock. Queries ledger rows with
-// `deleted_at IS NULL` only (never filtering out `left_at != null` members) so historical math stays zero-sum.
-async function computeGroupBalancesInTx(tx: DbTx, groupId: string) {
-  const [memberRows, activeExpenseRows, activeSettlementRows] =
-    await Promise.all([
-      tx
-        .select({
-          userId: groupMembers.userId,
-          role: groupMembers.role,
-          joinedAt: groupMembers.joinedAt,
-          leftAt: groupMembers.leftAt,
-        })
-        .from(groupMembers)
-        .where(eq(groupMembers.groupId, groupId)),
-      tx
-        .select({
-          id: expenses.id,
-          paidBy: expenses.paidBy,
-          amountPaisa: expenses.amountPaisa,
-          deletedAt: expenses.deletedAt,
-        })
-        .from(expenses)
-        .where(and(eq(expenses.groupId, groupId), isNull(expenses.deletedAt))),
-      tx
-        .select({
-          id: settlements.id,
-          paidBy: settlements.paidBy,
-          paidTo: settlements.paidTo,
-          amountPaisa: settlements.amountPaisa,
-          deletedAt: settlements.deletedAt,
-        })
-        .from(settlements)
-        .where(
-          and(eq(settlements.groupId, groupId), isNull(settlements.deletedAt)),
-        ),
-    ]);
+async function assertCallerOwnerInTx(
+  tx: DbTx,
+  actorId: string,
+  groupId: string,
+): Promise<void> {
+  const [caller] = await tx
+    .select({ role: groupMembers.role })
+    .from(groupMembers)
+    .where(
+      and(
+        eq(groupMembers.groupId, groupId),
+        eq(groupMembers.userId, actorId),
+        isNull(groupMembers.leftAt),
+      ),
+    )
+    .limit(1);
 
-  const expenseIds = activeExpenseRows.map((e) => e.id);
-  const splitRows =
-    expenseIds.length > 0
-      ? await tx
-          .select({
-            expenseId: expenseSplits.expenseId,
-            userId: expenseSplits.userId,
-            amountPaisa: expenseSplits.amountPaisa,
-          })
-          .from(expenseSplits)
-          .where(inArray(expenseSplits.expenseId, expenseIds))
-      : [];
-
-  const splitsByExpense = new Map<
-    string,
-    Array<{ userId: string; amountPaisa: number }>
-  >();
-  for (const row of splitRows) {
-    const list = splitsByExpense.get(row.expenseId) ?? [];
-    list.push({ userId: row.userId, amountPaisa: row.amountPaisa });
-    splitsByExpense.set(row.expenseId, list);
+  if (!caller || caller.role !== "owner") {
+    throw new AuthGuardError(
+      "FORBIDDEN_NOT_GROUP_OWNER",
+      403,
+      "Only a group owner can perform this action.",
+    );
   }
-
-  const netBalances = computeNetBalances({
-    memberIds: memberRows
-      .filter((m) => m.leftAt === null)
-      .map((m) => m.userId),
-    expenses: activeExpenseRows.map((e) => ({
-      id: e.id,
-      paidBy: e.paidBy,
-      amountPaisa: e.amountPaisa,
-      deletedAt: e.deletedAt,
-      splits: splitsByExpense.get(e.id) ?? [],
-    })),
-    settlements: activeSettlementRows,
-  });
-
-  return { memberRows, netBalances };
 }
 
 // Creates a group with a fresh 128-bit invite token and adds the creator as `owner` in one
@@ -207,7 +162,7 @@ export async function createGroupAction(
   }
 
   revalidatePath("/dashboard");
-  redirect(`/groups/${newGroupId}?tab=members`);
+  redirect(appendRouteToast(`/groups/${newGroupId}?tab=members`, "group_created"));
 }
 
 /**
@@ -302,6 +257,7 @@ export async function joinGroupByTokenAction(
           set: {
             leftAt: null,
             role: assignedRole,
+            pinOrder: null,
           },
         });
 
@@ -316,7 +272,7 @@ export async function joinGroupByTokenAction(
 
   revalidatePath("/dashboard");
   revalidatePath(`/groups/${targetGroupId}`);
-  redirect(`/groups/${targetGroupId}`);
+  redirect(appendRouteToast(`/groups/${targetGroupId}`, "group_joined"));
 }
 
 // Replaces `groups.invite_token` with a new random token so any previously shared link stops working.
@@ -391,7 +347,14 @@ export async function leaveGroupAction(
         );
       }
 
-      assertMemberCanLeave(user.id, netBalances, activeMembers.length);
+      const registeredActiveCount = activeMembers.filter((m) => !m.isGuest).length;
+      if (registeredActiveCount <= 1 && activeMembers.length > 1) {
+        throw new LedgerError(
+          "LAST_MEMBER_LEAVE_FORBIDDEN",
+          "You are the last registered member in this group. Remove settled offline members or delete the group instead.",
+        );
+      }
+      assertMemberCanLeave(user.id, netBalances, registeredActiveCount);
 
       if (currentMember.role === "owner") {
         const nextOwnerId = selectNextOwnerOnLeave(user.id, memberRows);
@@ -420,7 +383,7 @@ export async function leaveGroupAction(
 
       const updated = await tx
         .update(groupMembers)
-        .set({ leftAt: new Date(), role: "member" })
+        .set({ leftAt: new Date(), role: "member", pinOrder: null })
         .where(
           and(
             eq(groupMembers.groupId, groupId),
@@ -444,7 +407,7 @@ export async function leaveGroupAction(
 
   revalidatePath("/dashboard");
   revalidatePath(`/groups/${groupId}`);
-  redirect("/dashboard");
+  redirect(appendRouteToast("/dashboard", "group_left"));
 }
 
 /**
@@ -512,7 +475,7 @@ export async function removeMemberAction(
 
       const removed = await tx
         .update(groupMembers)
-        .set({ leftAt: new Date(), role: "member" })
+        .set({ leftAt: new Date(), role: "member", pinOrder: null })
         .where(
           and(
             eq(groupMembers.groupId, groupId),
@@ -581,6 +544,16 @@ export async function deleteGroupAction(
 
       assertGroupCanBeDeleted(netBalances);
 
+      const guestUserIds = memberRows
+        .filter((m) => m.isGuest)
+        .map((m) => m.userId);
+
+      // Clear leaf ledger rows before deleting `groups` so Postgres never trips composite
+      // `ON DELETE RESTRICT` triggers (`settlements_group_payer_member_fk` / `expenses_group_payer_member_fk`)
+      // if `group_members` cascades ahead of `settlements` in OID trigger order.
+      await tx.delete(settlements).where(eq(settlements.groupId, groupId));
+      await tx.delete(expenses).where(eq(expenses.groupId, groupId));
+
       const deleted = await tx
         .delete(groups)
         .where(eq(groups.id, groupId))
@@ -588,6 +561,12 @@ export async function deleteGroupAction(
 
       if (deleted.length === 0) {
         throw new AuthGuardError("NOT_FOUND", 404, "Group not found.");
+      }
+
+      if (guestUserIds.length > 0) {
+        await tx
+          .delete(users)
+          .where(and(inArray(users.id, guestUserIds), eq(users.isGuest, true)));
       }
     });
   } catch (err) {
@@ -598,5 +577,397 @@ export async function deleteGroupAction(
   }
 
   revalidatePath("/dashboard");
-  redirect("/dashboard");
+  redirect(appendRouteToast("/dashboard", "group_deleted"));
+}
+
+/**
+ * Lets a group owner update the group's name and optional description inside a group lock.
+ */
+export async function updateGroupInfoAction(
+  _prevState: GroupActionResult,
+  formData: FormData,
+): Promise<GroupActionResult> {
+  try {
+    const actor = await requireAuth();
+    const groupId = uuidSchema.parse(formData.get("groupId"));
+    const parsed = createGroupSchema.safeParse({
+      name: formData.get("name"),
+      description: formData.get("description") ?? undefined,
+    });
+
+    if (!parsed.success) {
+      return {
+        status: "error",
+        code: "VALIDATION",
+        message: parsed.error.issues[0]?.message ?? "Check group details.",
+      };
+    }
+
+    await requireGroupOwner(actor.id, groupId);
+
+    await db.transaction(async (tx) => {
+      await lockGroupInTx(tx, groupId);
+      await assertCallerOwnerInTx(tx, actor.id, groupId);
+
+      const updated = await tx
+        .update(groups)
+        .set({
+          name: parsed.data.name,
+          description: parsed.data.description,
+        })
+        .where(eq(groups.id, groupId))
+        .returning({ id: groups.id });
+
+      if (updated.length === 0) {
+        throw new AuthGuardError("NOT_FOUND", 404, "Group not found.");
+      }
+    });
+
+    revalidatePath("/dashboard");
+    revalidatePath(`/groups/${groupId}`);
+    revalidatePath(`/groups/${groupId}/settings`);
+    return {
+      status: "success",
+      message: "Group details updated",
+    };
+  } catch (err) {
+    return toGroupActionFailure(err, "Could not update group details.");
+  }
+}
+
+/**
+ * Owner-only action to add an offline participant without an email address (`users.is_guest = true`,
+ * `email = NULL`) so shared bills can include people who do not have an app account.
+ */
+export async function addOfflineMemberAction(
+  _prevState: GroupActionResult,
+  formData: FormData,
+): Promise<GroupActionResult> {
+  try {
+    const actor = await requireAuth();
+    const groupId = uuidSchema.parse(formData.get("groupId"));
+    const parsedName = fullNameSchema.safeParse(formData.get("fullName"));
+
+    if (!parsedName.success) {
+      return {
+        status: "error",
+        code: "VALIDATION",
+        message:
+          parsedName.error.issues[0]?.message ??
+          "Enter a valid name for the offline member.",
+      };
+    }
+
+    const displayName = parsedName.data;
+    await requireGroupOwner(actor.id, groupId);
+
+    await db.transaction(async (tx) => {
+      await lockGroupInTx(tx, groupId);
+      await assertCallerOwnerInTx(tx, actor.id, groupId);
+
+      const activeMembers = await tx
+        .select({
+          userId: groupMembers.userId,
+          fullName: users.fullName,
+        })
+        .from(groupMembers)
+        .innerJoin(users, eq(users.id, groupMembers.userId))
+        .where(and(eq(groupMembers.groupId, groupId), isNull(groupMembers.leftAt)));
+
+      if (activeMembers.length >= MAX_ACTIVE_MEMBERS_PER_GROUP) {
+        throw new AuthGuardError(
+          "QUOTA_EXCEEDED",
+          429,
+          `Groups are capped at ${MAX_ACTIVE_MEMBERS_PER_GROUP} active members.`,
+        );
+      }
+
+      const duplicate = activeMembers.some(
+        (m) => m.fullName.trim().toLowerCase() === displayName.toLowerCase(),
+      );
+      if (duplicate) {
+        throw new AuthGuardError(
+          "CONFLICT",
+          409,
+          `An active member named "${displayName}" already exists in this group.`,
+        );
+      }
+
+      const guestUserId = randomUUID();
+      await tx.insert(users).values({
+        id: guestUserId,
+        email: null,
+        fullName: displayName,
+        isGuest: true,
+        deletedAt: null,
+      });
+
+      await tx.insert(groupMembers).values({
+        groupId,
+        userId: guestUserId,
+        role: "member",
+        leftAt: null,
+      });
+    });
+
+    revalidatePath("/dashboard");
+    revalidatePath(`/groups/${groupId}`);
+    revalidatePath(`/groups/${groupId}/settings`);
+    return {
+      status: "success",
+      message: `${displayName} added as offline member`,
+    };
+  } catch (err) {
+    return toGroupActionFailure(err, "Could not add offline member.");
+  }
+}
+
+/**
+ * Owner-only action to rename an active offline (`is_guest = true`) participant in this group.
+ * Registered users (`is_guest = false`) can never be renamed by another group owner.
+ */
+export async function renameOfflineMemberAction(
+  _prevState: GroupActionResult,
+  formData: FormData,
+): Promise<GroupActionResult> {
+  try {
+    const actor = await requireAuth();
+    const groupId = uuidSchema.parse(formData.get("groupId"));
+    const targetUserId = uuidSchema.parse(formData.get("targetUserId"));
+    const parsedName = fullNameSchema.safeParse(formData.get("fullName"));
+
+    if (!parsedName.success) {
+      return {
+        status: "error",
+        code: "VALIDATION",
+        message:
+          parsedName.error.issues[0]?.message ??
+          "Enter a valid name (at least 2 characters).",
+      };
+    }
+
+    const nextName = parsedName.data;
+    await requireGroupOwner(actor.id, groupId);
+
+    await db.transaction(async (tx) => {
+      await lockGroupInTx(tx, groupId);
+      await assertCallerOwnerInTx(tx, actor.id, groupId);
+
+      const activeMembers = await tx
+        .select({
+          userId: groupMembers.userId,
+          fullName: users.fullName,
+          isGuest: users.isGuest,
+        })
+        .from(groupMembers)
+        .innerJoin(users, eq(users.id, groupMembers.userId))
+        .where(and(eq(groupMembers.groupId, groupId), isNull(groupMembers.leftAt)));
+
+      const target = activeMembers.find((m) => m.userId === targetUserId);
+      if (!target) {
+        throw new AuthGuardError(
+          "NOT_FOUND",
+          404,
+          "That member is no longer active in this group.",
+        );
+      }
+
+      if (!target.isGuest) {
+        throw new AuthGuardError(
+          "FORBIDDEN_NOT_GROUP_OWNER",
+          403,
+          "Registered users manage their own display name from their profile.",
+        );
+      }
+
+      const duplicate = activeMembers.some(
+        (m) =>
+          m.userId !== targetUserId &&
+          m.fullName.trim().toLowerCase() === nextName.toLowerCase(),
+      );
+      if (duplicate) {
+        throw new AuthGuardError(
+          "CONFLICT",
+          409,
+          `Another active member is already named "${nextName}".`,
+        );
+      }
+
+      await tx
+        .update(users)
+        .set({ fullName: nextName })
+        .where(and(eq(users.id, targetUserId), eq(users.isGuest, true)));
+    });
+
+    revalidatePath(`/groups/${groupId}`);
+    revalidatePath(`/groups/${groupId}/settings`);
+    return {
+      status: "success",
+      message: `Renamed to ${nextName}`,
+    };
+  } catch (err) {
+    return toGroupActionFailure(err, "Could not rename offline member.");
+  }
+}
+
+export interface GroupPinActionResult {
+  readonly status: "success" | "error";
+  readonly action?:
+    | "pinned"
+    | "unpinned"
+    | "limit_reached"
+    | "reordered"
+    | "unchanged";
+  readonly pinnedIds?: ReadonlyArray<string>;
+  readonly code?: ActionErrorCode;
+  readonly message?: string;
+}
+
+/**
+ * Persists a user's sidebar pinned groups (`pin_order` 1..5) in PostgreSQL so pins sync
+ * across laptop and mobile devices. Serializes concurrent clicks per user via `lockUserInTx`
+ * and updates changed rows in a single SQL statement.
+ */
+export async function updateGroupPinAction(input: {
+  readonly groupId: string;
+  readonly operation: GroupPinOperation;
+}): Promise<GroupPinActionResult> {
+  try {
+    const user = await requireAuth();
+    const parsed = groupPinInputSchema.parse(input);
+
+    await requireGroupMember(user.id, parsed.groupId);
+
+    const outcome = await db.transaction(async (tx) => {
+      await lockUserInTx(tx, user.id);
+
+      const activeRows = await tx
+        .select({
+          groupId: groupMembers.groupId,
+          pinOrder: groupMembers.pinOrder,
+        })
+        .from(groupMembers)
+        .where(
+          and(eq(groupMembers.userId, user.id), isNull(groupMembers.leftAt)),
+        );
+
+      if (!activeRows.some((r) => r.groupId === parsed.groupId)) {
+        throw new AuthGuardError(
+          "FORBIDDEN_NOT_GROUP_MEMBER",
+          403,
+          "You are no longer an active member of this group.",
+        );
+      }
+
+      const currentIds = extractPinnedGroupIds(
+        activeRows.map((r) => ({ id: r.groupId, pinOrder: r.pinOrder })),
+      );
+
+      let nextIds: string[];
+      let actionOutcome: GroupPinActionResult["action"];
+
+      if (parsed.operation === "toggle") {
+        const toggled = computeToggledPinnedIds(
+          currentIds,
+          parsed.groupId,
+          MAX_PINNED_GROUPS,
+        );
+        if (toggled.action === "limit_reached") {
+          return {
+            action: "limit_reached" as const,
+            pinnedIds: currentIds,
+            changed: false,
+          };
+        }
+        nextIds = toggled.nextIds;
+        actionOutcome = toggled.action;
+      } else {
+        nextIds = computeMovedPinnedIds(
+          currentIds,
+          parsed.groupId,
+          parsed.operation,
+        );
+        const didMove =
+          nextIds.length === currentIds.length &&
+          nextIds.some((id, idx) => id !== currentIds[idx]);
+        if (!didMove) {
+          return {
+            action: "unchanged" as const,
+            pinnedIds: currentIds,
+            changed: false,
+          };
+        }
+        actionOutcome = "reordered";
+      }
+
+      const nextRankByGroupId = new Map<string, number>();
+      nextIds.forEach((id, idx) => {
+        nextRankByGroupId.set(id, idx + 1);
+      });
+
+      const changedUpdates: Array<{
+        groupId: string;
+        pinOrder: number | null;
+      }> = [];
+      for (const row of activeRows) {
+        const desired = nextRankByGroupId.get(row.groupId) ?? null;
+        if ((row.pinOrder ?? null) !== desired) {
+          changedUpdates.push({ groupId: row.groupId, pinOrder: desired });
+        }
+      }
+
+      if (changedUpdates.length > 0) {
+        const caseBranches = changedUpdates.map((item) =>
+          sql`WHEN ${groupMembers.groupId} = ${item.groupId} THEN ${
+            item.pinOrder === null
+              ? sql`NULL::integer`
+              : sql`${item.pinOrder}::integer`
+          }`,
+        );
+        const changedGroupIds = changedUpdates.map((item) => item.groupId);
+
+        await tx
+          .update(groupMembers)
+          .set({
+            pinOrder: sql`CASE ${sql.join(caseBranches, sql` `)} ELSE ${groupMembers.pinOrder} END`,
+          })
+          .where(
+            and(
+              eq(groupMembers.userId, user.id),
+              isNull(groupMembers.leftAt),
+              inArray(groupMembers.groupId, changedGroupIds),
+            ),
+          );
+      }
+
+      return {
+        action: actionOutcome,
+        pinnedIds: nextIds,
+        changed: changedUpdates.length > 0,
+      };
+    });
+
+    if (outcome.changed) {
+      revalidatePath("/dashboard");
+      revalidatePath("/profile");
+      revalidatePath("/groups", "layout");
+    }
+
+    return {
+      status: "success",
+      action: outcome.action,
+      pinnedIds: outcome.pinnedIds,
+    };
+  } catch (err) {
+    const failed = toActionFailure(
+      err,
+      "Could not update pinned groups.",
+      "groups",
+    );
+    return {
+      status: "error",
+      code: failed.code,
+      message: failed.message,
+    };
+  }
 }

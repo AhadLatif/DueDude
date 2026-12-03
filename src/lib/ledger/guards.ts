@@ -169,7 +169,8 @@ export function selectNextOwnerOnLeave(
   const activeOthers = members.filter(
     (m) =>
       m.userId !== leavingUserId &&
-      (m.leftAt === null || m.leftAt === undefined),
+      (m.leftAt === null || m.leftAt === undefined) &&
+      !m.isGuest,
   );
 
   if (activeOthers.length === 0) {

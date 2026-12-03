@@ -8,31 +8,15 @@ import {
   useTransition,
 } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  AlertCircle,
-  ArrowLeft,
-  History,
-  LogOut,
-  Mail,
-  Plus,
-  Scale,
-  Settings,
-  User,
-  Users,
-  X,
-} from "lucide-react";
-import { logoutAction } from "@/app/auth/actions";
+import { AlertCircle, ArrowLeft, Plus, Settings, X } from "lucide-react";
+import { DesktopTwoLevelSidebar } from "@/components/layout/DesktopTwoLevelSidebar";
 import {
   Badge,
-  BrandLockup,
-  IconButton,
   MobileBottomNav,
   NavigationLink,
-  PrimaryButton,
-  SheetModal,
-  SidebarAccountFooter,
+  SearchInput,
+  SortFilterControl,
   useToast,
   WorkspaceShell,
 } from "@/components/ui";
@@ -48,29 +32,27 @@ import {
   type OptimisticActionRunner,
   type WorkspaceOptimisticMutation,
 } from "@/lib/groups/optimistic-workspace";
+import type { ListSortOrder } from "@/lib/groups/sort-filter";
 import { formatPaisaToPkr, formatSignedPaisaToPkr } from "@/lib/ledger";
+import { setWorkspaceNavSnapshot } from "@/lib/navigation/workspace-nav-store";
+import { ExpenseFormModal } from "./ExpenseFormModal";
 import { GroupBalancesTab } from "./GroupBalancesTab";
 import { GroupMembersTab } from "./GroupMembersTab";
+import { GroupSettingsTab } from "./GroupSettingsTab";
 
-const ExpenseFormModal = dynamic(() =>
-  import("./ExpenseFormModal").then((mod) => mod.ExpenseFormModal),
-);
 const GroupHistoryTab = dynamic(() =>
   import("./GroupHistoryTab").then((mod) => mod.GroupHistoryTab),
-);
-const GroupSettingsTab = dynamic(() =>
-  import("./GroupSettingsTab").then((mod) => mod.GroupSettingsTab),
 );
 
 export type GroupTabKey = "balances" | "history" | "members" | "settings";
 
 export interface GroupWorkspaceClientProps {
-  workspace: GroupWorkspaceData;
-  sidebarGroups: ReadonlyArray<SidebarGroupItem>;
-  userDisplayName: string;
-  userEmail: string;
-  appBaseUrl: string;
-  initialTab: GroupTabKey;
+  readonly workspace: GroupWorkspaceData;
+  readonly sidebarGroups: ReadonlyArray<SidebarGroupItem>;
+  readonly userDisplayName: string;
+  readonly userEmail: string;
+  readonly initialTab: GroupTabKey;
+  readonly appBaseUrl: string;
 }
 
 const MOBILE_GROUP_TABS: ReadonlyArray<{
@@ -82,17 +64,6 @@ const MOBILE_GROUP_TABS: ReadonlyArray<{
   { key: "members", label: "Members" },
 ];
 
-const SIDEBAR_GROUP_NAV: ReadonlyArray<{
-  key: GroupTabKey;
-  label: string;
-  icon: typeof Scale;
-}> = [
-  { key: "balances", label: "Balances & Settle", icon: Scale },
-  { key: "history", label: "History & Filters", icon: History },
-  { key: "members", label: "Members", icon: Users },
-  { key: "settings", label: "Group Settings", icon: Settings },
-];
-
 function getNetVerdictTitle(netPaisa: number): string {
   if (netPaisa > 0) return "YOU ARE OWED";
   if (netPaisa < 0) return "YOU OWE";
@@ -100,17 +71,18 @@ function getNetVerdictTitle(netPaisa: number): string {
 }
 
 /**
- * Client shell for `/groups/[id]` coordinating React 19 `useOptimistic` updates across Balances,
- * Activity, Members, and Group Settings. Uses a 3-tab pill + settings sheet on mobile/tablet and
- * a collapsible sidebar with KPI cards on desktop.
+ * Client shell for `/groups/[id]` coordinating React 19 `useOptimistic` updates across
+ * `Balances`, `History`, `Members`, and `Group Settings` with `0ms` client-side tab switching.
+ * Uses `DesktopTwoLevelSidebar` on `lg+` and delegates route-switch skeletons to the context-aware
+ * `groups/[id]/loading.tsx` boundary so group switches show a single clean amount-strip skeleton pass.
  */
 export function GroupWorkspaceClient({
   workspace,
   sidebarGroups,
   userDisplayName,
   userEmail,
-  appBaseUrl,
   initialTab,
+  appBaseUrl,
 }: GroupWorkspaceClientProps) {
   const router = useRouter();
   const [optimisticWorkspace, addOptimistic] = useOptimistic(
@@ -121,32 +93,50 @@ export function GroupWorkspaceClient({
   const [syncError, setSyncError] = useState<string | null>(null);
   const [, startWorkspaceTransition] = useTransition();
 
+  const [prevGroupId, setPrevGroupId] = useState(workspace.group.id);
   const [prevInitialTab, setPrevInitialTab] = useState<GroupTabKey>(initialTab);
   const [activeTab, setActiveTab] = useState<GroupTabKey>(initialTab);
-  if (initialTab !== prevInitialTab) {
+  const [mobileSearchQuery, setMobileSearchQuery] = useState("");
+  const [tabSortOrders, setTabSortOrders] = useState<{
+    balances: ListSortOrder;
+    history: ListSortOrder;
+    members: ListSortOrder;
+  }>({
+    balances: "newest",
+    history: "newest",
+    members: "newest",
+  });
+
+  if (workspace.group.id !== prevGroupId) {
+    setPrevGroupId(workspace.group.id);
+    setPrevInitialTab(initialTab);
+    setActiveTab(initialTab);
+    setMobileSearchQuery("");
+  } else if (initialTab !== prevInitialTab) {
     setPrevInitialTab(initialTab);
     setActiveTab(initialTab);
   }
 
-  const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
-  const [isAccountOpen, setIsAccountOpen] = useState(false);
+  useEffect(() => {
+    setWorkspaceNavSnapshot({
+      userId: workspace.currentUserId,
+      userDisplayName,
+      userEmail,
+      sidebarGroups,
+    });
+  }, [workspace.currentUserId, userDisplayName, userEmail, sidebarGroups]);
+
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<GroupExpenseItem | null>(
     null,
   );
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const sidebarTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  useEffect(() => {
-    if (
-      initialTab === "settings" &&
-      typeof window !== "undefined" &&
-      window.matchMedia("(max-width: 1023px)").matches
-    ) {
-      setActiveTab("balances");
-      setIsMobileSettingsOpen(true);
-    }
-  }, [initialTab]);
+  function openExpenseModal(expense: GroupExpenseItem | null = null) {
+    setEditingExpense(expense);
+    setIsAddExpenseOpen(true);
+  }
+
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   function getOptimisticToastMessage(mutation: WorkspaceOptimisticMutation): {
     title: string;
@@ -200,8 +190,13 @@ export function GroupWorkspaceClient({
         const res = await serverAction();
         if (!res.ok) {
           if (res.code === "UNAUTHORIZED") {
-            toast.error("Session expired", "Please sign in again to continue.");
-            router.push(`/login?next=${encodeURIComponent(`/groups/${group.id}`)}`);
+            toast.error(
+              "Session expired",
+              "Please sign in again to continue.",
+            );
+            router.push(
+              `/login?next=${encodeURIComponent(`/groups/${group.id}`)}`,
+            );
             return;
           }
           const message =
@@ -211,7 +206,6 @@ export function GroupWorkspaceClient({
           toast.error("Action failed", message);
           return;
         }
-        // Fire the success toast only after the Server Action confirms the write committed.
         toast.success(okMsg.title, okMsg.description);
       } catch {
         const message =
@@ -224,13 +218,19 @@ export function GroupWorkspaceClient({
 
   const createdDateLabel = formatShortTimestamp(group.createdAt);
 
-  const userInitial = userDisplayName.trim().charAt(0).toUpperCase() || "D";
-
   function handleSelectTab(nextTab: GroupTabKey) {
     setActiveTab(nextTab);
+    setMobileSearchQuery("");
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      url.searchParams.set("tab", nextTab);
+      if (nextTab === "balances") {
+        url.searchParams.delete("tab");
+      } else {
+        url.searchParams.set("tab", nextTab);
+      }
+      if (nextTab !== "settings") {
+        url.hash = "";
+      }
       window.history.replaceState(null, "", url.toString());
     }
   }
@@ -261,215 +261,52 @@ export function GroupWorkspaceClient({
     }
   }
 
-  function handleSidebarTabKeyDown(
-    event: React.KeyboardEvent<HTMLButtonElement>,
-    index: number,
-  ) {
-    let nextIndex = index;
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-      nextIndex = (index + 1) % SIDEBAR_GROUP_NAV.length;
-    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-      nextIndex =
-        (index - 1 + SIDEBAR_GROUP_NAV.length) % SIDEBAR_GROUP_NAV.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = SIDEBAR_GROUP_NAV.length - 1;
-    } else {
-      return;
-    }
-
-    event.preventDefault();
-    const target = SIDEBAR_GROUP_NAV[nextIndex];
-    if (target) {
-      handleSelectTab(target.key);
-      sidebarTabRefs.current[nextIndex]?.focus();
-    }
-  }
-
-  const sidebarExpanded = (
-    <div className="flex flex-1 flex-col justify-between px-5 pt-2 pb-5">
-      <div className="flex flex-col gap-5">
-        <div className="px-1">
-          <Link
-            href="/dashboard"
-            className="inline-flex rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            <BrandLockup variant="compact" />
-          </Link>
-        </div>
-
-        <nav aria-label="Group workspace" className="flex flex-col gap-5">
-          <div>
-            <NavigationLink
-              href="/dashboard"
-              showInlineSpinner
-              className="flex min-h-9 items-center gap-2 rounded-[12px] px-2.5 text-[12.5px] font-medium text-[#a3a3a3] transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
-              <span>All Groups</span>
-            </NavigationLink>
-          </div>
-
-          {/* Group Section Tabs in Sidebar (`Balances`, `History`, `Members`, `Group Settings`) */}
-          <div>
-            <p
-              id="sidebar-group-sections-label"
-              className="mb-1.5 px-2.5 text-[11px] leading-[15px] font-semibold tracking-[0.55px] text-[#a3a3a3] uppercase"
-            >
-              {group.name}
-            </p>
-            <div
-              role="tablist"
-              aria-orientation="vertical"
-              aria-labelledby="sidebar-group-sections-label"
-              className="flex flex-col gap-1"
-            >
-              {SIDEBAR_GROUP_NAV.map((item, index) => {
-                const Icon = item.icon;
-                const isSelected = activeTab === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    ref={(el) => {
-                      sidebarTabRefs.current[index] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`sidebar-tab-${item.key}`}
-                    aria-selected={isSelected}
-                    tabIndex={isSelected ? 0 : -1}
-                    onClick={() => handleSelectTab(item.key)}
-                    onKeyDown={(event) => handleSidebarTabKeyDown(event, index)}
-                    className={cn(
-                      "flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-[12px] border px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-                      isSelected
-                        ? "border-white/15 bg-[#1c1c1e] font-semibold text-white"
-                        : "border-transparent font-medium text-[#a3a3a3] hover:bg-white/5 hover:text-white",
-                    )}
-                  >
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {sidebarGroups.length > 1 ? (
-            <div>
-              <p className="mb-1.5 px-2.5 text-[11px] leading-[15px] font-semibold tracking-[0.55px] text-[#a3a3a3] uppercase">
-                Switch Group
-              </p>
-              <ul className="flex flex-col gap-1">
-                {sidebarGroups.map((g) => {
-                  const isCurrent = g.id === group.id;
-                  const displayNetPaisa = isCurrent
-                    ? userNetPaisa
-                    : g.userNetPaisa;
-                  return (
-                    <li key={g.id}>
-                      <Link
-                        href={`/groups/${g.id}`}
-                        aria-current={isCurrent ? "page" : undefined}
-                        className={cn(
-                          "flex items-center justify-between gap-2 rounded-[12px] px-2.5 py-1.5 text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-                          isCurrent
-                            ? "bg-white/10 font-semibold text-white"
-                            : "text-[#a3a3a3] hover:bg-white/5 hover:text-white",
-                        )}
-                      >
-                        <span className="truncate">{g.name}</span>
-                        {displayNetPaisa !== undefined ? (
-                          <span
-                            className={cn(
-                              "shrink-0 text-[11px] font-semibold tabular-nums",
-                              displayNetPaisa > 0
-                                ? "text-[#10b981]"
-                                : displayNetPaisa < 0
-                                  ? "text-[#f43f5e]"
-                                  : "text-[#a3a3a3]",
-                            )}
-                          >
-                            {formatSignedPaisaToPkr(displayNetPaisa)}
-                          </span>
-                        ) : null}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : null}
-        </nav>
-      </div>
-
-      <div className="mt-5">
-        <SidebarAccountFooter displayName={userDisplayName} email={userEmail} />
-      </div>
-    </div>
+  const desktopSidebar = (
+    <DesktopTwoLevelSidebar
+      activeRoute="group"
+      userId={optimisticWorkspace.currentUserId}
+      userDisplayName={userDisplayName}
+      userEmail={userEmail}
+      sidebarGroups={sidebarGroups}
+      activeGroup={{
+        id: group.id,
+        name: group.name,
+        role: optimisticWorkspace.currentUserRole,
+        userNetPaisa,
+        activeTab,
+        onSelectTab: handleSelectTab,
+      }}
+    />
   );
 
-  const sidebarCollapsed = (
-    <div className="flex flex-1 flex-col items-center justify-between px-3 pt-2 pb-6">
-      <div className="flex flex-col items-center gap-3">
-        <Link
-          href="/dashboard"
-          aria-label="All Groups"
-          title="All Groups"
-          className="inline-flex size-10 items-center justify-center rounded-[12px] border border-white/10 bg-white/10 text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+  const isSettingsView = activeTab === "settings";
+
+  const mobileHeader = isSettingsView ? (
+    <div className="mx-auto w-full max-w-[760px] px-5 pt-5 pb-5 md:px-8 md:pt-7">
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => handleSelectTab("balances")}
+          aria-label={`Back to ${group.name} balances`}
+          className="touch-target inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
-        </Link>
+        </button>
 
-        <div
-          role="tablist"
-          aria-orientation="vertical"
-          aria-label="Group sections"
-          className="flex flex-col items-center gap-1.5 border-t border-white/10 pt-3"
-        >
-          {SIDEBAR_GROUP_NAV.map((item) => {
-            const Icon = item.icon;
-            const isSelected = activeTab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                tabIndex={isSelected ? 0 : -1}
-                onClick={() => handleSelectTab(item.key)}
-                title={item.label}
-                aria-label={item.label}
-                className={cn(
-                  "inline-flex size-9 cursor-pointer items-center justify-center rounded-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-                  isSelected
-                    ? "bg-white text-[#111111]"
-                    : "text-[#a3a3a3] hover:bg-white/10 hover:text-white",
-                )}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-              </button>
-            );
-          })}
+        <div className="min-w-0 text-center">
+          <h1 className="truncate text-[17px] leading-[22px] font-bold tracking-[-0.4px] text-white">
+            Group Settings
+          </h1>
+          <p className="mt-0.5 truncate text-[12px] text-text-on-dark-muted">
+            {group.name} · {activeMembers.length}{" "}
+            {activeMembers.length === 1 ? "member" : "members"}
+          </p>
         </div>
+
+        <span className="size-9 shrink-0" aria-hidden="true" />
       </div>
-
-      <form action={logoutAction}>
-        <IconButton
-          type="submit"
-          label="Log out of DueDude"
-          tone="dark"
-          size={32}
-          className="border-transparent bg-transparent text-[#a3a3a3] hover:bg-white/10 hover:text-white"
-        >
-          <LogOut className="size-3.5" aria-hidden="true" />
-        </IconButton>
-      </form>
     </div>
-  );
-
-  const mobileHeader = (
+  ) : (
     <div className="mx-auto w-full max-w-[760px] px-5 pt-5 pb-6 md:px-8 md:pt-7">
       <div className="flex items-center justify-between gap-3">
         <NavigationLink
@@ -487,37 +324,31 @@ export function GroupWorkspaceClient({
             </h1>
             <span
               aria-hidden="true"
-              className="size-2 shrink-0 rounded-full bg-[#10b981]"
+              className="size-2 shrink-0 rounded-full bg-status-active"
             />
           </div>
-          <p className="mt-0.5 text-[11px] leading-[15px] text-[#a3a3a3]">
+          <p className="mt-0.5 text-[11px] leading-[15px] text-text-on-dark-muted">
             Created {createdDateLabel} · Active
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setIsMobileSettingsOpen(true)}
+          onClick={() => handleSelectTab("settings")}
           aria-label="Group settings"
-          aria-expanded={isMobileSettingsOpen}
-          className={cn(
-            "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-            isMobileSettingsOpen
-              ? "border-white bg-white text-[#111111]"
-              : "border-white/10 bg-white/10 text-white hover:bg-white/15",
-          )}
+          className="touch-target inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           <Settings className="size-4" aria-hidden="true" />
         </button>
       </div>
 
       {/* Total Group Expenses Card */}
-      <div className="mt-5 rounded-[16px] border border-white/10 bg-[#1c1c1e] p-4">
+      <div className="mt-5 rounded-[16px] border border-white/10 bg-surface-dark-card p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-[#a3a3a3] uppercase">
+          <span className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-on-dark-muted uppercase">
             Total Group Expenses
           </span>
-          <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-[#e5e5e5] tabular-nums">
+          <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-border-subtle tabular-nums">
             {activeMembers.length}{" "}
             {activeMembers.length === 1 ? "member" : "members"}
           </span>
@@ -533,20 +364,20 @@ export function GroupWorkspaceClient({
           className={cn(
             "rounded-[16px] p-3.5",
             userNetPaisa > 0
-              ? "bg-[#00ffc2] text-[#09090b]"
+              ? "bg-balance-positive-highlight text-background-deep"
               : userNetPaisa < 0
                 ? "bg-[#e11d48] text-white"
-                : "border border-white/10 bg-[#1c1c1e] text-white",
+                : "border border-white/10 bg-surface-dark-card text-white",
           )}
         >
           <p
             className={cn(
               "text-[10px] leading-[15px] font-semibold tracking-[0.5px] uppercase",
               userNetPaisa > 0
-                ? "text-[#09090b]/80"
+                ? "text-background-deep/80"
                 : userNetPaisa < 0
                   ? "text-white/90"
-                  : "text-[#a3a3a3]",
+                  : "text-text-on-dark-muted",
             )}
           >
             {getNetVerdictTitle(userNetPaisa)}
@@ -556,8 +387,8 @@ export function GroupWorkspaceClient({
           </p>
         </div>
 
-        <div className="rounded-[16px] border border-white/10 bg-[#1c1c1e] p-3.5 text-white">
-          <p className="text-[10px] leading-[15px] font-semibold tracking-[0.5px] text-[#a3a3a3] uppercase">
+        <div className="rounded-[16px] border border-white/10 bg-surface-dark-card p-3.5 text-white">
+          <p className="text-[10px] leading-[15px] font-semibold tracking-[0.5px] text-text-on-dark-muted uppercase">
             Group Unpaid
           </p>
           <p className="mt-1 text-[17px] leading-[22px] font-bold tabular-nums">
@@ -570,213 +401,223 @@ export function GroupWorkspaceClient({
 
   return (
     <WorkspaceShell
-      sidebarExpanded={sidebarExpanded}
-      sidebarCollapsed={sidebarCollapsed}
+      desktopSidebar={desktopSidebar}
       mobileHeader={mobileHeader}
       mobileFooter={
-        <>
-          <MobileBottomNav
-            activeTab={isAccountOpen ? "account" : "groups"}
-            groupsHref="/dashboard"
-            primaryActionLabel="Add expense"
-            primaryActionTitle="Add expense"
-            onPrimaryAction={() => {
-              setEditingExpense(null);
-              setIsAddExpenseOpen(true);
-            }}
-            onAccountClick={() => setIsAccountOpen(true)}
-          />
-
-          <SheetModal
-            open={isAccountOpen}
-            onClose={() => setIsAccountOpen(false)}
-            title="Account"
-            size="dialog"
-            headerContent={
-              <div className="flex items-center gap-3.5 px-1">
-                <span
-                  aria-hidden="true"
-                  className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-white text-[17px] font-bold text-[#111111]"
-                >
-                  {userInitial}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-[17px] leading-[22px] font-bold text-white">
-                    {userDisplayName}
-                  </p>
-                  <p className="mt-0.5 truncate text-[13px] text-[#a3a3a3]">
-                    {userEmail}
-                  </p>
-                </div>
-              </div>
-            }
-          >
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-3 rounded-[16px] border border-[#e5e7eb] bg-[#f4f3f8] p-4">
-                <div className="flex items-center gap-3 text-[13px] text-[#171717]">
-                  <User
-                    className="size-4 shrink-0 text-[#737373]"
-                    aria-hidden="true"
-                  />
-                  <span className="font-medium">{userDisplayName}</span>
-                </div>
-                <div className="flex items-center gap-3 text-[13px] text-[#737373]">
-                  <Mail
-                    className="size-4 shrink-0 text-[#737373]"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{userEmail}</span>
-                </div>
-              </div>
-
-              <form action={logoutAction}>
-                <PrimaryButton type="submit" adornment="arrow">
-                  <span className="inline-flex items-center gap-2">
-                    <LogOut className="size-4" aria-hidden="true" />
-                    <span>Log Out</span>
-                  </span>
-                </PrimaryButton>
-              </form>
-            </div>
-          </SheetModal>
-        </>
+        <MobileBottomNav
+          activeTab="groups"
+          groupsHref="/dashboard"
+          primaryActionLabel="Add expense"
+          primaryActionTitle="Add expense"
+          onPrimaryAction={() => openExpenseModal()}
+          accountHref="/profile"
+        />
       }
     >
-      {/* Desktop Verdict Header & 3 KPI Cards */}
-      <div className="hidden lg:block">
-        <div className="flex items-end justify-between gap-6 border-b border-[#e5e7eb] pb-6">
+      {/* Desktop Header */}
+      {isSettingsView ? (
+        <div className="hidden items-end justify-between gap-6 border-b border-border-navigation pb-5 lg:flex">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-[#737373] uppercase">
-                Group Workspace · Created {createdDateLabel}
-              </span>
-              <Badge kind="settled">
-                {optimisticWorkspace.currentUserRole === "owner"
-                  ? "Owner"
-                  : "Member"}
-              </Badge>
-            </div>
-            <h1 className="mt-1 truncate text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-[#171717]">
-              {group.name}
+            <p className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
+              {group.name} · Created {createdDateLabel}
+            </p>
+            <h1 className="mt-1 truncate text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
+              Group Settings
             </h1>
-            {group.description ? (
-              <p className="mt-1 text-[13px] text-[#737373]">
-                {group.description}
-              </p>
-            ) : null}
           </div>
 
           <button
             type="button"
-            onClick={() => {
-              setEditingExpense(null);
-              setIsAddExpenseOpen(true);
-            }}
-            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[#111111] px-5 text-[13px] font-semibold text-white shadow-[0px_4px_6px_-1px_rgba(0,0,0,0.1)] transition-colors hover:bg-[#1c1c1e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+            onClick={() => handleSelectTab("balances")}
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border-navigation bg-white px-4 text-[12.5px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
           >
-            <Plus className="size-4" aria-hidden="true" />
-            <span>Add Expense</span>
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            <span>Back to Balances</span>
           </button>
         </div>
-
-        <section
-          aria-label="Group financial summary"
-          className="mt-6 grid grid-cols-3 gap-5"
-        >
-          <div className="flex min-h-[132px] flex-col justify-between rounded-[20px] bg-[#111111] p-5 text-white shadow-[0_8px_24px_-4px_rgba(17,17,17,0.16)]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold tracking-[0.55px] text-[#a3a3a3] uppercase">
-                Total Group Expenses
-              </span>
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-[#e5e5e5] tabular-nums">
-                {activeMembers.length}{" "}
-                {activeMembers.length === 1 ? "member" : "members"}
-              </span>
+      ) : (
+        <div className="hidden lg:block">
+          <div className="flex items-end justify-between gap-6 border-b border-border-navigation pb-6">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
+                  Group Workspace · Created {createdDateLabel}
+                </span>
+                <Badge kind="settled">
+                  {optimisticWorkspace.currentUserRole === "owner"
+                    ? "Owner"
+                    : "Member"}
+                </Badge>
+              </div>
+              <h1 className="mt-1 truncate text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
+                {group.name}
+              </h1>
+              {group.description ? (
+                <p className="mt-1 text-[13px] text-text-secondary">
+                  {group.description}
+                </p>
+              ) : null}
             </div>
-            <p className="text-[28px] leading-[34px] font-bold tracking-[-0.7px] tabular-nums">
-              {formatPaisaToPkr(totalGroupExpensesPaisa)}
-            </p>
+
+            <button
+              type="button"
+              onClick={() => openExpenseModal()}
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-background-dark px-5 text-[13px] font-semibold text-white shadow-[0px_4px_6px_-1px_rgba(0,0,0,0.1)] transition-colors hover:bg-surface-dark-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              <span>Add Expense</span>
+            </button>
           </div>
 
-          <div
-            className={cn(
-              "flex min-h-[132px] flex-col justify-between rounded-[20px] p-5",
-              userNetPaisa > 0
-                ? "bg-[#00ffc2] text-[#09090b]"
-                : userNetPaisa < 0
-                  ? "bg-[#e11d48] text-white shadow-[0_4px_14px_rgba(225,29,72,0.18)]"
-                  : "border border-[#e5e7eb] bg-white text-[#171717] shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]",
-            )}
+          <section
+            aria-label="Group financial summary"
+            className="mt-6 grid grid-cols-3 gap-5"
           >
-            <span
+            <div className="flex min-h-[132px] flex-col justify-between rounded-[20px] bg-background-dark p-5 text-white shadow-[0_8px_24px_-4px_rgba(17,17,17,0.16)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold tracking-[0.55px] text-text-on-dark-muted uppercase">
+                  Total Group Expenses
+                </span>
+                <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-border-subtle tabular-nums">
+                  {activeMembers.length}{" "}
+                  {activeMembers.length === 1 ? "member" : "members"}
+                </span>
+              </div>
+              <p className="text-[28px] leading-[34px] font-bold tracking-[-0.7px] tabular-nums">
+                {formatPaisaToPkr(totalGroupExpensesPaisa)}
+              </p>
+            </div>
+
+            <div
               className={cn(
-                "text-[11px] font-semibold tracking-[0.55px] uppercase",
+                "flex min-h-[132px] flex-col justify-between rounded-[20px] p-5",
                 userNetPaisa > 0
-                  ? "text-[#09090b]/80"
+                  ? "bg-balance-positive-highlight text-background-deep"
                   : userNetPaisa < 0
-                    ? "text-white/90"
-                    : "text-[#737373]",
+                    ? "bg-[#e11d48] text-white shadow-[0_4px_14px_rgba(225,29,72,0.18)]"
+                    : "border border-border-navigation bg-white text-text-primary shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]",
               )}
             >
-              {getNetVerdictTitle(userNetPaisa)}
-            </span>
-            <p className="text-[26px] leading-[32px] font-bold tracking-[-0.6px] tabular-nums">
-              {formatSignedPaisaToPkr(userNetPaisa)}
-            </p>
-          </div>
-
-          <div className="flex min-h-[132px] flex-col justify-between rounded-[20px] border border-[#e5e7eb] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
-            <span className="text-[11px] font-semibold tracking-[0.55px] text-[#737373] uppercase">
-              Group Unpaid
-            </span>
-            <p className="text-[26px] leading-[32px] font-bold tracking-[-0.6px] text-[#171717] tabular-nums">
-              {formatPaisaToPkr(groupUnpaidPaisa)}
-            </p>
-          </div>
-        </section>
-      </div>
-
-      {/* Group Views (Mobile uses 3-tab pill; Desktop navigates via Group Sidebar) */}
-      <div className="flex flex-1 flex-col gap-6 lg:mt-7">
-        <div
-          role="tablist"
-          aria-label="Group workspace sections"
-          className="mx-auto grid h-11 w-full max-w-[460px] grid-cols-3 items-center rounded-full bg-[#f3f4f6] p-1 lg:hidden"
-        >
-          {MOBILE_GROUP_TABS.map((tab, index) => {
-            const isSelected = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                ref={(el) => {
-                  tabRefs.current[index] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`group-tab-${tab.key}`}
-                aria-selected={isSelected}
-                tabIndex={isSelected ? 0 : -1}
-                onClick={() => handleSelectTab(tab.key)}
-                onKeyDown={(event) => handleTabKeyDown(event, index)}
+              <span
                 className={cn(
-                  "inline-flex h-9 cursor-pointer items-center justify-center rounded-full px-3 text-[13px] leading-none font-semibold transition-colors",
-                  "focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none",
-                  isSelected
-                    ? "bg-[#111111] text-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
-                    : "text-[#737373] hover:text-[#171717]",
+                  "text-[11px] font-semibold tracking-[0.55px] uppercase",
+                  userNetPaisa > 0
+                    ? "text-background-deep/80"
+                    : userNetPaisa < 0
+                      ? "text-white/90"
+                      : "text-text-secondary",
                 )}
               >
-                {tab.label}
-              </button>
-            );
-          })}
+                {getNetVerdictTitle(userNetPaisa)}
+              </span>
+              <p className="text-[26px] leading-[32px] font-bold tracking-[-0.6px] tabular-nums">
+                {formatSignedPaisaToPkr(userNetPaisa)}
+              </p>
+            </div>
+
+            <div className="flex min-h-[132px] flex-col justify-between rounded-[20px] border border-border-navigation bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
+              <span className="text-[11px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
+                Group Unpaid
+              </span>
+              <p className="text-[26px] leading-[32px] font-bold tracking-[-0.6px] text-text-primary tabular-nums">
+                {formatPaisaToPkr(groupUnpaidPaisa)}
+              </p>
+            </div>
+          </section>
         </div>
+      )}
+
+      {/* Group Views */}
+      <div
+        className={cn(
+          "flex flex-1 flex-col gap-4 lg:gap-6",
+          isSettingsView ? "lg:mt-6" : "lg:mt-7",
+        )}
+      >
+        {!isSettingsView ? (
+          <div className="mx-auto flex w-full max-w-[460px] flex-col gap-3 lg:hidden">
+            <div
+              role="tablist"
+              aria-label="Group workspace sections"
+              className="relative grid h-11 w-full grid-cols-3 items-center rounded-full bg-surface-navigation p-1"
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: `calc((100% - 8px) / ${MOBILE_GROUP_TABS.length})`,
+                  transform: `translateX(${Math.max(0, MOBILE_GROUP_TABS.findIndex((t) => t.key === activeTab)) * 100}%)`,
+                }}
+                className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-full bg-background-dark shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+              />
+              {MOBILE_GROUP_TABS.map((tab, index) => {
+                const isSelected = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    ref={(el) => {
+                      tabRefs.current[index] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`group-tab-${tab.key}`}
+                    aria-selected={isSelected}
+                    tabIndex={isSelected ? 0 : -1}
+                    onClick={() => handleSelectTab(tab.key)}
+                    onKeyDown={(event) => handleTabKeyDown(event, index)}
+                    className={cn(
+                      "relative z-10 inline-flex h-9 cursor-pointer items-center justify-center rounded-full px-3 text-[13px] leading-none font-semibold transition-colors duration-200",
+                      "focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none",
+                      isSelected
+                        ? "text-white"
+                        : "text-text-secondary hover:text-text-primary",
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <SearchInput
+                value={mobileSearchQuery}
+                onChange={setMobileSearchQuery}
+                placeholder={
+                  activeTab === "history"
+                    ? "Search transactions..."
+                    : activeTab === "members"
+                      ? "Search members..."
+                      : "Search balances..."
+                }
+                ariaLabel="Search current group view"
+              />
+
+              <SortFilterControl
+                label="Sort & Filter"
+                value={
+                  tabSortOrders[
+                    activeTab === "history" || activeTab === "members"
+                      ? activeTab
+                      : "balances"
+                  ]
+                }
+                onChange={(next) => {
+                  const key =
+                    activeTab === "history" || activeTab === "members"
+                      ? activeTab
+                      : "balances";
+                  setTabSortOrders((prev) => ({ ...prev, [key]: next }));
+                }}
+              />
+            </div>
+          </div>
+        ) : null}
 
         <div aria-live="assertive" aria-atomic="true">
           {syncError ? (
             <div
               role="alert"
-              className="flex items-start justify-between gap-3 rounded-[16px] border border-[#fecdd3] bg-[#ffe4e6] px-4 py-3 text-[13px] leading-[18px] font-medium text-[#be123c]"
+              className="flex items-start justify-between gap-3 rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-owes-text"
             >
               <div className="flex items-start gap-2.5">
                 <AlertCircle
@@ -789,7 +630,7 @@ export function GroupWorkspaceClient({
                 type="button"
                 onClick={() => setSyncError(null)}
                 aria-label="Dismiss error"
-                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#be123c] transition-colors hover:bg-[#fecdd3]/60"
+                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-status-owes-text transition-colors hover:bg-status-owes-border/60"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </button>
@@ -800,9 +641,10 @@ export function GroupWorkspaceClient({
         <div
           role="tabpanel"
           id="group-panel-balances"
-          aria-labelledby="group-tab-balances"
+          aria-labelledby="sidebar-tab-balances"
           hidden={activeTab !== "balances"}
           tabIndex={activeTab === "balances" ? 0 : -1}
+          className={activeTab === "balances" ? "duedude-panel-enter" : undefined}
         >
           <GroupBalancesTab
             groupId={group.id}
@@ -813,15 +655,21 @@ export function GroupWorkspaceClient({
             onOpenHistory={() => handleSelectTab("history")}
             currentUserDisplayName={userDisplayName}
             onOptimisticAction={runOptimisticAction}
+            searchQuery={mobileSearchQuery}
+            sortOrder={tabSortOrders.balances}
+            onSortOrderChange={(next) =>
+              setTabSortOrders((prev) => ({ ...prev, balances: next }))
+            }
           />
         </div>
 
         <div
           role="tabpanel"
           id="group-panel-history"
-          aria-labelledby="group-tab-history"
+          aria-labelledby="sidebar-tab-history"
           hidden={activeTab !== "history"}
           tabIndex={activeTab === "history" ? 0 : -1}
+          className={activeTab === "history" ? "duedude-panel-enter" : undefined}
         >
           <GroupHistoryTab
             groupId={group.id}
@@ -833,31 +681,44 @@ export function GroupWorkspaceClient({
             deletedSettlements={optimisticWorkspace.deletedSettlements}
             netBalances={optimisticWorkspace.netBalances}
             simplifiedTransfers={optimisticWorkspace.simplifiedTransfers}
-            onAddExpense={() => {
-              setEditingExpense(null);
-              setIsAddExpenseOpen(true);
-            }}
-            onEditExpense={(expense) => {
-              setEditingExpense(expense);
-              setIsAddExpenseOpen(true);
-            }}
+            onAddExpense={() => openExpenseModal()}
+            onEditExpense={(expense) => openExpenseModal(expense)}
             currentUserDisplayName={userDisplayName}
             onOptimisticAction={runOptimisticAction}
+            searchQuery={mobileSearchQuery}
+            sortOrder={tabSortOrders.history}
+            onSortOrderChange={(next) =>
+              setTabSortOrders((prev) => ({ ...prev, history: next }))
+            }
+            onClearExternalSearch={() => {
+              setMobileSearchQuery("");
+            }}
           />
         </div>
 
         <div
           role="tabpanel"
           id="group-panel-members"
-          aria-labelledby="group-tab-members"
+          aria-labelledby="sidebar-tab-members"
           hidden={activeTab !== "members"}
+          className={activeTab === "members" ? "duedude-panel-enter" : undefined}
         >
           <GroupMembersTab
             groupId={group.id}
             groupName={group.name}
+            inviteToken={group.inviteToken}
+            appBaseUrl={appBaseUrl}
             currentUserRole={optimisticWorkspace.currentUserRole}
             activeMembers={optimisticWorkspace.activeMembers}
             departedMemberCount={optimisticWorkspace.departedMemberCount}
+            searchQuery={mobileSearchQuery}
+            sortOrder={tabSortOrders.members}
+            onSortOrderChange={(next) =>
+              setTabSortOrders((prev) => ({ ...prev, members: next }))
+            }
+            onClearExternalSearch={() => {
+              setMobileSearchQuery("");
+            }}
           />
         </div>
 
@@ -866,59 +727,35 @@ export function GroupWorkspaceClient({
           id="group-panel-settings"
           aria-labelledby="sidebar-tab-settings"
           hidden={activeTab !== "settings"}
-          className="hidden lg:block"
         >
           <GroupSettingsTab
             groupId={group.id}
             groupName={group.name}
+            groupDescription={group.description}
             inviteToken={group.inviteToken}
             appBaseUrl={appBaseUrl}
             currentUserRole={optimisticWorkspace.currentUserRole}
             activeMembers={optimisticWorkspace.activeMembers}
             canCurrentUserLeave={optimisticWorkspace.canCurrentUserLeave}
-            currentUserNetPaisa={optimisticWorkspace.userNetPaisa}
+            currentUserNetPaisa={userNetPaisa}
             canDeleteGroup={optimisticWorkspace.canDeleteGroup}
           />
         </div>
       </div>
 
-      {/* Mobile Group Settings Bottom Sheet (`< lg`) */}
-      {isMobileSettingsOpen ? (
-        <SheetModal
-          open={isMobileSettingsOpen}
-          onClose={() => setIsMobileSettingsOpen(false)}
-          title="Group Settings"
-        >
-          <GroupSettingsTab
-            groupId={group.id}
-            groupName={group.name}
-            inviteToken={group.inviteToken}
-            appBaseUrl={appBaseUrl}
-            currentUserRole={optimisticWorkspace.currentUserRole}
-            activeMembers={optimisticWorkspace.activeMembers}
-            canCurrentUserLeave={optimisticWorkspace.canCurrentUserLeave}
-            currentUserNetPaisa={optimisticWorkspace.userNetPaisa}
-            canDeleteGroup={optimisticWorkspace.canDeleteGroup}
-          />
-        </SheetModal>
-      ) : null}
-
-      {isAddExpenseOpen || editingExpense ? (
-        <ExpenseFormModal
-          open={isAddExpenseOpen || Boolean(editingExpense)}
-          onClose={() => {
-            setIsAddExpenseOpen(false);
-            setEditingExpense(null);
-          }}
-          groupId={group.id}
-          currentUserId={optimisticWorkspace.currentUserId}
-          activeMembers={optimisticWorkspace.activeMembers}
-          expenseToEdit={editingExpense}
-          currentUserDisplayName={userDisplayName}
-          onOptimisticAction={runOptimisticAction}
-        />
-      ) : null}
+      <ExpenseFormModal
+        open={isAddExpenseOpen || Boolean(editingExpense)}
+        onClose={() => {
+          setIsAddExpenseOpen(false);
+          setEditingExpense(null);
+        }}
+        groupId={group.id}
+        currentUserId={optimisticWorkspace.currentUserId}
+        activeMembers={optimisticWorkspace.activeMembers}
+        expenseToEdit={editingExpense}
+        currentUserDisplayName={userDisplayName}
+        onOptimisticAction={runOptimisticAction}
+      />
     </WorkspaceShell>
   );
 }
-

@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { withDbReadRetry } from "@/db/retry";
 import {
@@ -16,6 +16,8 @@ export interface SidebarGroupItem {
   readonly name: string;
   readonly description: string | null;
   readonly role: GroupRole;
+  readonly pinOrder?: number | null;
+  readonly createdAt?: Date;
   readonly userNetPaisa?: number;
 }
 
@@ -52,6 +54,8 @@ export function assembleDashboardOverviewFromAggregates(
     readonly name: string;
     readonly description: string | null;
     readonly role: GroupRole;
+    readonly pinOrder?: number | null;
+    readonly createdAt?: Date;
   }>,
   totals: GroupAggregateTotals,
 ): DashboardOverviewData {
@@ -93,6 +97,8 @@ export function assembleDashboardOverviewFromAggregates(
       name: group.name,
       description: group.description,
       role: group.role,
+      pinOrder: group.pinOrder ?? null,
+      createdAt: group.createdAt,
       activeMemberCount,
       userNetPaisa,
     };
@@ -121,12 +127,15 @@ export const getUserSidebarGroups = cache(
           name: groups.name,
           description: groups.description,
           role: groupMembers.role,
+          pinOrder: groupMembers.pinOrder,
+          createdAt: groups.createdAt,
         })
         .from(groupMembers)
         .innerJoin(groups, eq(groups.id, groupMembers.groupId))
         .where(
           and(eq(groupMembers.userId, userId), isNull(groupMembers.leftAt)),
-        ),
+        )
+        .orderBy(desc(groups.createdAt)),
     );
   },
 );

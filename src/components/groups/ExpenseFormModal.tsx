@@ -19,6 +19,7 @@ import {
 import { EXPENSE_CATEGORIES, type ExpenseCategory, type SplitType } from "@/db/schema";
 import { cn } from "@/lib/cn";
 import { getTodayIsoDate } from "@/lib/dates";
+import { createClientUuid } from "@/lib/ids";
 import type {
   GroupExpenseItem,
   GroupExpenseSplitItem,
@@ -89,7 +90,7 @@ export function ExpenseFormModal({
     [activeMembers],
   );
 
-  const [submissionId, setSubmissionId] = useState(() => crypto.randomUUID());
+  const [submissionId, setSubmissionId] = useState(() => createClientUuid());
   const [amountInput, setAmountInput] = useState("");
   const [description, setDescription] = useState("");
   const [expenseDate, setExpenseDate] = useState(() => getTodayIsoDate());
@@ -109,7 +110,7 @@ export function ExpenseFormModal({
   useEffect(() => {
     if (!open) return;
     setServerError(null);
-    setSubmissionId(crypto.randomUUID());
+    setSubmissionId(createClientUuid());
 
     if (expenseToEdit) {
       setAmountInput(formatPaisaToPlainInput(expenseToEdit.amountPaisa));
@@ -386,12 +387,12 @@ export function ExpenseFormModal({
         <div className="flex flex-col items-center pb-1 text-center">
           <label
             htmlFor={amountInputId}
-            className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-[#a3a3a3] uppercase"
+            className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-on-dark-muted uppercase"
           >
             Enter Amount
           </label>
           <div className="mt-1.5 flex items-baseline justify-center gap-2">
-            <span className="shrink-0 text-[22px] font-bold tracking-[-0.4px] text-[#737373]">
+            <span className="shrink-0 text-[22px] font-bold tracking-[-0.4px] text-text-secondary">
               PKR
             </span>
             <input
@@ -407,7 +408,7 @@ export function ExpenseFormModal({
               style={{
                 width: `${Math.max(4.5, (amountInput || "0.00").length + 0.5)}ch`,
               }}
-              className="min-w-[4.5ch] max-w-[11ch] bg-transparent text-left text-[32px] leading-[38px] font-bold tracking-[-0.8px] text-white tabular-nums placeholder:text-[#52525b] focus:outline-none"
+              className="min-w-[4.5ch] max-w-[11ch] bg-transparent text-left text-[32px] leading-[38px] font-bold tracking-[-0.8px] text-white tabular-nums placeholder:text-text-form-label focus:outline-none"
             />
           </div>
           {amountErrorMessage ? (
@@ -422,7 +423,7 @@ export function ExpenseFormModal({
         {serverError ? (
           <div
             role="alert"
-            className="rounded-[16px] border border-[#fecdd3] bg-[#ffe4e6] px-4 py-3 text-[13px] leading-[18px] font-medium text-[#be123c]"
+            className="rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-owes-text"
           >
             {serverError}
           </div>
@@ -458,7 +459,7 @@ export function ExpenseFormModal({
         </div>
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="pl-1.5 text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-[#737373] uppercase">
+          <legend className="pl-1.5 text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
             Category
           </legend>
           <div className="flex flex-wrap gap-2">
@@ -476,7 +477,7 @@ export function ExpenseFormModal({
 
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[16px] leading-[22px] font-bold tracking-[-0.35px] text-[#171717]">
+            <span className="text-[16px] leading-[22px] font-bold tracking-[-0.35px] text-text-primary">
               Split Among
             </span>
             <div className="w-[168px]">
@@ -504,8 +505,8 @@ export function ExpenseFormModal({
                     className={cn(
                       "flex h-[56px] cursor-pointer items-center justify-between gap-3 rounded-[16px] border px-3.5 transition-colors",
                       isChecked
-                        ? "border-[#e5e7eb] bg-[#f4f3f8]/80"
-                        : "border-[#f3f4f6] bg-white opacity-70",
+                        ? "border-border-navigation bg-surface-form/80"
+                        : "border-surface-navigation bg-white opacity-70",
                     )}
                   >
                     <span className="flex min-w-0 flex-1 items-center gap-3">
@@ -520,25 +521,25 @@ export function ExpenseFormModal({
                         className={cn(
                           "inline-flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
                           isChecked
-                            ? "border-[#111111] bg-[#111111] text-white"
-                            : "border-[#d4d4d8] bg-white",
+                            ? "border-background-dark bg-background-dark text-white"
+                            : "border-border-muted bg-white",
                         )}
                       >
                         {isChecked ? (
                           <Check className="size-3" strokeWidth={3} />
                         ) : null}
                       </span>
-                      <span className="truncate text-[14px] font-semibold text-[#171717]">
+                      <span className="truncate text-[14px] font-semibold text-text-primary">
                         {member.fullName}
                         {member.isCurrentUser ? (
-                          <span className="ml-1 font-normal text-[#737373]">
+                          <span className="ml-1 font-normal text-text-secondary">
                             (You)
                           </span>
                         ) : null}
                       </span>
                     </span>
 
-                    <span className="inline-flex h-9 w-[156px] shrink-0 items-center justify-end rounded-full border border-[#e5e7eb] bg-white px-3 text-[13px] font-semibold whitespace-nowrap text-[#171717] tabular-nums shadow-[0_1px_2px_rgba(17,17,17,0.03)] sm:w-[168px]">
+                    <span className="inline-flex h-9 w-[156px] shrink-0 items-center justify-end rounded-full border border-border-navigation bg-white px-3 text-[13px] font-semibold whitespace-nowrap text-text-primary tabular-nums shadow-[0_1px_2px_rgba(17,17,17,0.03)] sm:w-[168px]">
                       {formatPaisaToPkr(sharePaisa)}
                     </span>
                   </label>
@@ -551,13 +552,13 @@ export function ExpenseFormModal({
                 className="flex min-h-[24px] items-center justify-between gap-2 px-1 pt-1 text-[12px] font-medium"
               >
                 {selectedParticipantIds.length === 0 ? (
-                  <span className="text-[#ba1a1a]">
+                  <span className="text-status-validation-error">
                     Select at least 1 member to split this expense.
                   </span>
                 ) : equalPreview.error ? (
-                  <span className="text-[#ba1a1a]">{equalPreview.error}</span>
+                  <span className="text-status-validation-error">{equalPreview.error}</span>
                 ) : (
-                  <span className="text-[#737373]">
+                  <span className="text-text-secondary">
                     Split equally among {selectedParticipantIds.length}{" "}
                     {selectedParticipantIds.length === 1 ? "person" : "people"}
                   </span>
@@ -577,7 +578,7 @@ export function ExpenseFormModal({
                 return (
                   <div
                     key={member.userId}
-                    className="flex h-[56px] items-center justify-between gap-3 rounded-[16px] border border-[#e5e7eb] bg-[#f4f3f8]/80 px-3.5"
+                    className="flex h-[56px] items-center justify-between gap-3 rounded-[16px] border border-border-navigation bg-surface-form/80 px-3.5"
                   >
                     <label
                       htmlFor={inputId}
@@ -588,24 +589,24 @@ export function ExpenseFormModal({
                         className={cn(
                           "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-colors",
                           hasCustomValue
-                            ? "bg-[#111111] text-white"
-                            : "bg-[#e5e7eb] text-[#52525b]",
+                            ? "bg-background-dark text-white"
+                            : "bg-border-navigation text-text-form-label",
                         )}
                       >
                         {initial}
                       </span>
-                      <span className="truncate text-[14px] font-semibold text-[#171717]">
+                      <span className="truncate text-[14px] font-semibold text-text-primary">
                         {member.fullName}
                         {member.isCurrentUser ? (
-                          <span className="ml-1 font-normal text-[#737373]">
+                          <span className="ml-1 font-normal text-text-secondary">
                             (You)
                           </span>
                         ) : null}
                       </span>
                     </label>
 
-                    <div className="flex h-9 w-[156px] shrink-0 items-center gap-1.5 rounded-full border border-[#e5e7eb] bg-white px-3 focus-within:border-[#111111] sm:w-[168px]">
-                      <span className="shrink-0 text-[12px] font-semibold whitespace-nowrap text-[#737373] select-none">
+                    <div className="flex h-9 w-[156px] shrink-0 items-center gap-1.5 rounded-full border border-border-navigation bg-white px-3 focus-within:border-background-dark sm:w-[168px]">
+                      <span className="shrink-0 text-[12px] font-semibold whitespace-nowrap text-text-secondary select-none">
                         PKR
                       </span>
                       <input
@@ -622,7 +623,7 @@ export function ExpenseFormModal({
                           }))
                         }
                         placeholder="0.00"
-                        className="w-full min-w-0 bg-transparent text-right text-[13px] font-semibold text-[#171717] tabular-nums placeholder:text-[#a3a3a3] focus:outline-none"
+                        className="w-full min-w-0 bg-transparent text-right text-[13px] font-semibold text-text-primary tabular-nums placeholder:text-text-on-dark-muted focus:outline-none"
                       />
                     </div>
                   </div>
@@ -640,14 +641,14 @@ export function ExpenseFormModal({
                         aria-hidden="true"
                         className={cn(
                           "size-2 rounded-full",
-                          customPreview.valid ? "bg-[#10b981]" : "bg-[#ba1a1a]",
+                          customPreview.valid ? "bg-status-active" : "bg-status-validation-error",
                         )}
                       />
                       <span
                         className={
                           customPreview.valid
-                            ? "text-[#15803d]"
-                            : "text-[#ba1a1a]"
+                            ? "text-status-settled-text"
+                            : "text-status-validation-error"
                         }
                       >
                         {customPreview.parseError
@@ -664,8 +665,8 @@ export function ExpenseFormModal({
                       className={cn(
                         "tabular-nums",
                         customPreview.valid
-                          ? "text-[#15803d]"
-                          : "text-[#ba1a1a]",
+                          ? "text-status-settled-text"
+                          : "text-status-validation-error",
                       )}
                     >
                       (
@@ -680,7 +681,7 @@ export function ExpenseFormModal({
                     </span>
                   </>
                 ) : (
-                  <span className="text-[#737373]">
+                  <span className="text-text-secondary">
                     Enter exact PKR share per member
                   </span>
                 )}

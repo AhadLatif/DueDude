@@ -14,9 +14,9 @@ import {
   Badge,
   CompactButton,
   PrimaryButton,
+  SectionToolbar,
   SheetModal,
 } from "@/components/ui";
-import dynamic from "next/dynamic";
 import { cn } from "@/lib/cn";
 import { formatPlainCalendarDate } from "@/lib/dates";
 import type {
@@ -25,14 +25,17 @@ import type {
 } from "@/lib/groups/group-queries";
 import type { OptimisticActionRunner } from "@/lib/groups/optimistic-workspace";
 import {
+  type ListSortOrder,
+  matchesSearchQuery,
+  sortItemsByOrder,
+  toEpochMs,
+} from "@/lib/groups/sort-filter";
+import {
   formatPaisaToPkr,
   formatSignedPaisaToPkr,
   type SimplifiedTransfer,
 } from "@/lib/ledger";
-
-const SettleUpModal = dynamic(() =>
-  import("./SettleUpModal").then((mod) => mod.SettleUpModal),
-);
+import { SettleUpModal } from "./SettleUpModal";
 
 export interface GroupBalancesTabProps {
   groupId: string;
@@ -43,6 +46,9 @@ export interface GroupBalancesTabProps {
   onOpenHistory?: () => void;
   currentUserDisplayName?: string;
   onOptimisticAction?: OptimisticActionRunner;
+  searchQuery?: string;
+  sortOrder?: ListSortOrder;
+  onSortOrderChange?: (next: ListSortOrder) => void;
 }
 
 /**
@@ -58,7 +64,24 @@ export function GroupBalancesTab({
   onOpenHistory,
   currentUserDisplayName,
   onOptimisticAction,
+  searchQuery: externalSearchQuery,
+  sortOrder: externalSortOrder,
+  onSortOrderChange,
 }: GroupBalancesTabProps) {
+  const [desktopSearchQuery, setDesktopSearchQuery] = useState("");
+  const [internalSortOrder, setInternalSortOrder] =
+    useState<ListSortOrder>("newest");
+
+  const resolvedSearchQuery =
+    externalSearchQuery !== undefined && externalSearchQuery.length > 0
+      ? externalSearchQuery
+      : desktopSearchQuery;
+  const resolvedSortOrder = externalSortOrder ?? internalSortOrder;
+  const handleSortChange = (next: ListSortOrder) => {
+    setInternalSortOrder(next);
+    onSortOrderChange?.(next);
+  };
+
   const [isSettleOpen, setIsSettleOpen] = useState(false);
   const [prefilledTransfer, setPrefilledTransfer] =
     useState<SimplifiedTransfer | null>(null);
@@ -134,24 +157,71 @@ export function GroupBalancesTab({
       ? "1 transfer"
       : `${simplifiedTransfers.length} transfers`;
 
-  const recentSettlements = activeSettlements.slice(0, 4);
+  const visibleTransfers = useMemo(() => {
+    if (!resolvedSearchQuery.trim()) return simplifiedTransfers;
+    return simplifiedTransfers.filter((t) => {
+      const fromName = memberById.get(t.from)?.fullName ?? "";
+      const toName = memberById.get(t.to)?.fullName ?? "";
+      return matchesSearchQuery([fromName, toName], resolvedSearchQuery);
+    });
+  }, [simplifiedTransfers, resolvedSearchQuery, memberById]);
+
+  const recentSettlements = useMemo(() => {
+    const filtered = resolvedSearchQuery.trim()
+      ? activeSettlements.filter((item) =>
+          matchesSearchQuery(
+            [item.paidByName, item.paidToName, item.note, item.createdByName],
+            resolvedSearchQuery,
+          ),
+        )
+      : activeSettlements;
+    return filtered.slice(0, 4);
+  }, [activeSettlements, resolvedSearchQuery]);
+
+  const visibleMembers = useMemo(() => {
+    const filtered = activeMembers.filter((m) =>
+      matchesSearchQuery(
+        [m.fullName, m.role, m.isCurrentUser ? "you" : ""],
+        resolvedSearchQuery,
+      ),
+    );
+    return sortItemsByOrder(filtered, resolvedSortOrder, {
+      getName: (m) => m.fullName,
+      getTimestamp: (m) => toEpochMs(m.joinedAt),
+      getId: (m) => m.userId,
+    });
+  }, [activeMembers, resolvedSearchQuery, resolvedSortOrder]);
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-      <div className="flex flex-col gap-6 lg:col-span-7">
-        <section
-          aria-labelledby="settle-up-heading"
-          className="flex flex-col gap-3"
-        >
-          <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-col gap-4 lg:gap-5">
+      {/* Desktop Unified Toolbar Row Above Columns So Left & Right Column Headers Align */}
+      <SectionToolbar
+        desktopOnly
+        title="Balances & Settlements"
+        searchValue={desktopSearchQuery}
+        onSearchChange={setDesktopSearchQuery}
+        searchPlaceholder="Search balances..."
+        searchAriaLabel="Search member balances"
+        sortOrder={resolvedSortOrder}
+        onSortChange={handleSortChange}
+        sortLabel="Sort member balances"
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          <section
+            aria-labelledby="settle-up-heading"
+            className="flex flex-col gap-3"
+          >
+            <div className="flex min-h-8 items-center justify-between gap-3">
             <div className="flex items-baseline gap-2.5">
               <h2
                 id="settle-up-heading"
-                className="text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-[#171717]"
+                className="text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-text-primary"
               >
                 Settle Up
               </h2>
-              <span className="text-[12px] font-medium text-[#737373] tabular-nums">
+              <span className="text-[12px] font-medium text-text-secondary tabular-nums">
                 {simplifiedTransfers.length > 0
                   ? transfersCountLabel
                   : "All settled"}
@@ -162,7 +232,7 @@ export function GroupBalancesTab({
               <button
                 type="button"
                 onClick={openCustomSettle}
-                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[#e5e7eb] bg-white px-3 text-[12px] font-semibold text-[#171717] shadow-[0_1px_2px_rgba(17,17,17,0.03)] transition-colors hover:bg-[#f3f4f6] focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none"
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-border-navigation bg-white px-3 text-[12px] font-semibold text-text-primary shadow-[0_1px_2px_rgba(17,17,17,0.03)] transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
               >
                 <Plus className="size-3.5" aria-hidden="true" />
                 <span>Custom Settle</span>
@@ -171,25 +241,31 @@ export function GroupBalancesTab({
           </div>
 
           {simplifiedTransfers.length === 0 ? (
-            <div className="flex items-center gap-3 rounded-[18px] border border-[#bbf7d0]/80 bg-[#f0fdf4]/70 px-4 py-3.5">
+            <div className="flex items-center gap-3 rounded-[18px] border border-status-settled-border/80 bg-[#f0fdf4]/70 px-4 py-3.5">
               <span
                 aria-hidden="true"
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#dcfce7] text-[#15803d]"
+                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-status-settled-bg text-status-settled-text"
               >
                 <CheckCircle2 className="size-4.5" />
               </span>
               <div className="min-w-0">
-                <p className="text-[14px] font-semibold text-[#171717]">
+                <p className="text-[14px] font-semibold text-text-primary">
                   All group balances are settled
                 </p>
-                <p className="text-[12px] text-[#52525b]">
+                <p className="text-[12px] text-text-form-label">
                   Every member is currently at PKR 0.00.
                 </p>
               </div>
             </div>
+          ) : visibleTransfers.length === 0 ? (
+            <div className="rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-5 py-6 text-center">
+              <p className="text-[13.5px] font-semibold text-text-primary">
+                No matching transfers for &ldquo;{resolvedSearchQuery}&rdquo;
+              </p>
+            </div>
           ) : (
-            <ul className="divide-y divide-[#f3f4f6] rounded-[20px] border border-[#e5e7eb] bg-white px-4 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
-              {simplifiedTransfers.map((transfer) => {
+            <ul className="divide-y divide-surface-navigation rounded-[20px] border border-border-navigation bg-white px-4 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
+              {visibleTransfers.map((transfer) => {
                 const fromMember = memberById.get(transfer.from);
                 const toMember = memberById.get(transfer.to);
                 const fromName = fromMember?.fullName ?? "Member";
@@ -204,18 +280,18 @@ export function GroupBalancesTab({
                     <div className="flex min-w-0 items-center gap-3">
                       <span
                         aria-hidden="true"
-                        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#f3f4f6] text-[12px] font-bold text-[#171717]"
+                        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-navigation text-[12px] font-bold text-text-primary"
                       >
                         {monogram}
                       </span>
                       <div className="min-w-0">
-                        <p className="flex flex-wrap items-center gap-1 text-[14px] leading-[19px] font-semibold text-[#171717]">
+                        <p className="flex flex-wrap items-center gap-1 text-[14px] leading-[19px] font-semibold text-text-primary">
                           <span className="truncate">
                             {fromName}
                             {fromMember?.isCurrentUser ? " (You)" : ""}
                           </span>
                           <ArrowRight
-                            className="size-3.5 shrink-0 text-[#737373]"
+                            className="size-3.5 shrink-0 text-text-secondary"
                             aria-hidden="true"
                           />
                           <span className="truncate">
@@ -223,14 +299,14 @@ export function GroupBalancesTab({
                             {toMember?.isCurrentUser ? " (You)" : ""}
                           </span>
                         </p>
-                        <p className="mt-0.5 text-[12px] text-[#737373]">
+                        <p className="mt-0.5 text-[12px] text-text-secondary">
                           Suggested payment
                         </p>
                       </div>
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <span className="text-[14px] font-bold text-[#171717] tabular-nums">
+                      <span className="text-[14px] font-bold text-text-primary tabular-nums">
                         {formatPaisaToPkr(transfer.amountPaisa)}
                       </span>
                       <CompactButton
@@ -255,7 +331,7 @@ export function GroupBalancesTab({
             <div className="flex items-baseline justify-between gap-3">
               <h2
                 id="recorded-settlements-heading"
-                className="text-[15px] leading-[20px] font-bold tracking-[-0.25px] text-[#171717]"
+                className="text-[15px] leading-[20px] font-bold tracking-[-0.25px] text-text-primary"
               >
                 Recent Settlements ({activeSettlements.length})
               </h2>
@@ -263,18 +339,18 @@ export function GroupBalancesTab({
                 <button
                   type="button"
                   onClick={onOpenHistory}
-                  className="cursor-pointer text-[12px] font-semibold text-[#52525b] transition-colors hover:text-[#111111]"
+                  className="cursor-pointer text-[12px] font-semibold text-text-form-label transition-colors hover:text-background-dark"
                 >
                   View all in History →
                 </button>
               ) : (
-                <span className="text-[12px] font-medium text-[#737373]">
+                <span className="text-[12px] font-medium text-text-secondary">
                   Latest payments
                 </span>
               )}
             </div>
 
-            <ul className="divide-y divide-[#f3f4f6] rounded-[20px] border border-[#e5e7eb] bg-white px-4 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
+            <ul className="divide-y divide-surface-navigation rounded-[20px] border border-border-navigation bg-white px-4 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
               {recentSettlements.map((item) => (
                 <li
                   key={item.id}
@@ -282,12 +358,12 @@ export function GroupBalancesTab({
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate text-[13px] font-semibold text-[#171717]">
+                      <p className="truncate text-[13px] font-semibold text-text-primary">
                         {item.paidByName} paid {item.paidToName}
                       </p>
                       <Badge kind="payment" />
                     </div>
-                    <p className="mt-0.5 truncate text-[11px] text-[#737373]">
+                    <p className="mt-0.5 truncate text-[11px] text-text-secondary">
                       {formatPlainCalendarDate(item.settledDate)}
                       {item.note ? ` · ${item.note}` : ""} · Recorded by{" "}
                       {item.createdByName}
@@ -295,14 +371,14 @@ export function GroupBalancesTab({
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-[13px] font-bold whitespace-nowrap text-[#15803d] tabular-nums">
+                    <span className="text-[13px] font-bold whitespace-nowrap text-status-settled-text tabular-nums">
                       {formatPaisaToPkr(item.amountPaisa)}
                     </span>
 
                     {item.isLockedByDepartedMember ? (
                       <span
                         title="Locked because a party has already left the group"
-                        className="inline-flex size-7 items-center justify-center rounded-full bg-[#f4f4f5] text-[#737373]"
+                        className="inline-flex size-7 items-center justify-center rounded-full bg-status-neutral-bg text-text-secondary"
                       >
                         <Lock className="size-3.5" aria-hidden="true" />
                         <span className="visually-hidden">
@@ -315,7 +391,7 @@ export function GroupBalancesTab({
                           type="button"
                           aria-label={`Fix settlement from ${item.paidByName} to ${item.paidToName}`}
                           onClick={() => openRerecordModal(item)}
-                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[#e5e7eb] text-[#52525b] transition-colors hover:bg-[#f3f4f6] hover:text-[#111111] focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none"
+                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border-navigation text-text-form-label transition-colors hover:bg-surface-navigation hover:text-background-dark focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
                         >
                           <Pencil className="size-3" aria-hidden="true" />
                         </button>
@@ -326,7 +402,7 @@ export function GroupBalancesTab({
                             setUndoError(null);
                             setUndoTarget(item);
                           }}
-                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[#e5e7eb] text-[#737373] transition-colors hover:border-[#fecdd3] hover:bg-[#ffe4e6] hover:text-[#be123c] focus-visible:ring-2 focus-visible:ring-[#be123c]/25 focus-visible:outline-none"
+                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border-navigation text-text-secondary transition-colors hover:border-status-owes-border hover:bg-status-owes-bg hover:text-status-owes-text focus-visible:ring-2 focus-visible:ring-status-owes-text/25 focus-visible:outline-none"
                         >
                           <Trash2 className="size-3" aria-hidden="true" />
                         </button>
@@ -344,20 +420,27 @@ export function GroupBalancesTab({
         aria-labelledby="member-balances-heading"
         className="flex flex-col gap-3 lg:col-span-5"
       >
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex min-h-8 items-baseline justify-between gap-2">
           <h2
             id="member-balances-heading"
-            className="text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-[#171717]"
+            className="text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-text-primary"
           >
             Member Balances
           </h2>
-          <span className="text-[12px] font-medium text-[#737373]">
+          <span className="text-[12px] font-medium text-text-secondary">
             {activeMembers.length} active
           </span>
         </div>
 
-        <ul className="divide-y divide-[#f3f4f6] rounded-[20px] border border-[#e5e7eb] bg-white px-4 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
-          {activeMembers.map((member) => {
+        {visibleMembers.length === 0 ? (
+          <div className="rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-5 py-7 text-center">
+            <p className="text-[13.5px] font-semibold text-text-primary">
+              No matching member balances
+            </p>
+          </div>
+        ) : (
+          <ul className="divide-y divide-surface-navigation rounded-[20px] border border-border-navigation bg-white px-4 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
+            {visibleMembers.map((member) => {
             const initial =
               member.fullName.trim().charAt(0).toUpperCase() || "U";
             const badgeKind =
@@ -375,15 +458,15 @@ export function GroupBalancesTab({
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
-                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[#f5f5f5] text-[13px] font-bold text-[#171717]"
+                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-avatar text-[13px] font-bold text-text-primary"
                   >
                     {initial}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-[14px] font-semibold text-[#171717]">
+                    <p className="truncate text-[14px] font-semibold text-text-primary">
                       {member.fullName}
                       {member.isCurrentUser ? (
-                        <span className="ml-1 font-normal text-[#737373]">
+                        <span className="ml-1 font-normal text-text-secondary">
                           (You)
                         </span>
                       ) : null}
@@ -398,38 +481,38 @@ export function GroupBalancesTab({
                   className={cn(
                     "shrink-0 text-[14px] font-bold whitespace-nowrap tabular-nums",
                     member.netPaisa > 0
-                      ? "text-[#059669]"
+                      ? "text-balance-positive"
                       : member.netPaisa < 0
-                        ? "text-[#ef4444]"
-                        : "text-[#52525b]",
+                        ? "text-balance-negative"
+                        : "text-text-form-label",
                   )}
                 >
                   {formatSignedPaisaToPkr(member.netPaisa)}
                 </span>
               </li>
             );
-          })}
-        </ul>
+            })}
+          </ul>
+        )}
       </section>
+      </div>
 
-      {isSettleOpen ? (
-        <SettleUpModal
-          open={isSettleOpen}
-          onClose={() => {
-            setIsSettleOpen(false);
-            setPrefilledTransfer(null);
-            setRerecordTarget(null);
-          }}
-          groupId={groupId}
-          activeMembers={activeMembers}
-          netBalances={netBalances}
-          simplifiedTransfers={simplifiedTransfers}
-          prefilledTransfer={prefilledTransfer}
-          rerecordTarget={rerecordTarget}
-          currentUserDisplayName={currentUserDisplayName}
-          onOptimisticAction={onOptimisticAction}
-        />
-      ) : null}
+      <SettleUpModal
+        open={isSettleOpen}
+        onClose={() => {
+          setIsSettleOpen(false);
+          setPrefilledTransfer(null);
+          setRerecordTarget(null);
+        }}
+        groupId={groupId}
+        activeMembers={activeMembers}
+        netBalances={netBalances}
+        simplifiedTransfers={simplifiedTransfers}
+        prefilledTransfer={prefilledTransfer}
+        rerecordTarget={rerecordTarget}
+        currentUserDisplayName={currentUserDisplayName}
+        onOptimisticAction={onOptimisticAction}
+      />
 
       <SheetModal
         open={Boolean(undoTarget)}
@@ -442,7 +525,7 @@ export function GroupBalancesTab({
       >
         {undoTarget ? (
           <div className="flex flex-col gap-5">
-            <p className="text-[14px] leading-[20px] text-[#52525b]">
+            <p className="text-[14px] leading-[20px] text-text-form-label">
               Remove the recorded payment of{" "}
               <strong className="tabular-nums">
                 {formatPaisaToPkr(undoTarget.amountPaisa)}
@@ -455,7 +538,7 @@ export function GroupBalancesTab({
             {undoError ? (
               <div
                 role="alert"
-                className="rounded-[16px] bg-[#ffe4e6] px-4 py-3 text-[13px] font-medium text-[#be123c]"
+                className="rounded-[16px] bg-status-owes-bg px-4 py-3 text-[13px] font-medium text-status-owes-text"
               >
                 {undoError}
               </div>
@@ -466,7 +549,7 @@ export function GroupBalancesTab({
                 type="button"
                 loading={isUndoing}
                 onClick={handleConfirmUndo}
-                className="bg-[#be123c] hover:bg-[#9f1239]"
+                className="bg-status-owes-text hover:bg-[#9f1239]"
               >
                 Undo Settlement
               </PrimaryButton>
@@ -474,7 +557,7 @@ export function GroupBalancesTab({
                 type="button"
                 disabled={isUndoing}
                 onClick={() => setUndoTarget(null)}
-                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full text-[13px] font-medium text-[#737373] transition-colors hover:text-[#171717]"
+                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full text-[13px] font-medium text-text-secondary transition-colors hover:text-text-primary"
               >
                 Cancel
               </button>

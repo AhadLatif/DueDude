@@ -6,6 +6,12 @@ import type {
   GroupExpenseItem,
   GroupSettlementItem,
 } from "./group-queries";
+import {
+  type ListSortOrder,
+  matchesSearchQuery,
+  sortItemsByOrder,
+  toEpochMs,
+} from "./sort-filter";
 
 export type HistoryCategoryFilter = "all" | "settlements" | ExpenseCategory;
 
@@ -21,6 +27,7 @@ export interface HistoryFilters {
   readonly dateTo: string;
   readonly category: HistoryCategoryFilter;
   readonly memberId: string;
+  readonly searchQuery?: string;
 }
 
 export type UnifiedHistoryEntry =
@@ -158,7 +165,58 @@ export function filterHistoryItems(
       }
     }
 
+    if (filters.searchQuery && filters.searchQuery.trim().length > 0) {
+      if (item.kind === "expense") {
+        const matched = matchesSearchQuery(
+          [
+            item.expense.description,
+            item.expense.paidByName,
+            item.expense.createdByName,
+            item.expense.category,
+            ...item.expense.splits.map((s) => s.fullName),
+          ],
+          filters.searchQuery,
+        );
+        if (!matched) return false;
+      } else {
+        const matched = matchesSearchQuery(
+          [
+            item.settlement.paidByName,
+            item.settlement.paidToName,
+            `${item.settlement.paidByName} paid ${item.settlement.paidToName}`,
+            item.settlement.note,
+            item.settlement.createdByName,
+          ],
+          filters.searchQuery,
+        );
+        if (!matched) return false;
+      }
+    }
+
     return true;
+  });
+}
+
+function getHistoryEntryTitle(entry: UnifiedHistoryEntry): string {
+  return entry.kind === "expense"
+    ? entry.expense.description
+    : `${entry.settlement.paidByName} paid ${entry.settlement.paidToName}`;
+}
+
+export function sortHistoryEntries(
+  entries: ReadonlyArray<UnifiedHistoryEntry>,
+  order: ListSortOrder,
+): UnifiedHistoryEntry[] {
+  if (order === "newest") {
+    return [...entries];
+  }
+  if (order === "oldest") {
+    return [...entries].reverse();
+  }
+  return sortItemsByOrder(entries, order, {
+    getName: getHistoryEntryTitle,
+    getTimestamp: (entry) => toEpochMs(entry.createdAt),
+    getId: (entry) => `${entry.kind}:${entry.id}`,
   });
 }
 

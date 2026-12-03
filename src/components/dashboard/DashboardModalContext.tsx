@@ -12,7 +12,12 @@ import {
   createGroupAction,
   type GroupActionResult,
 } from "@/app/groups/actions";
-import { PrimaryButton, SheetModal, TextField } from "@/components/ui";
+import {
+  PrimaryButton,
+  SheetModal,
+  TextField,
+  useActionToast,
+} from "@/components/ui";
 import { extractInviteToken } from "@/lib/groups/invite-token";
 
 type ActiveDashboardModal = "new-group" | "join-link" | null;
@@ -48,6 +53,7 @@ export function DashboardModalProvider({ children }: { children: ReactNode }) {
     createGroupAction,
     INITIAL_ACTION_STATE,
   );
+  useActionToast(createState, "Could not create group");
 
   const [inviteInput, setInviteInput] = useState("");
   const [inviteError, setInviteError] = useState<string | undefined>(undefined);
@@ -92,7 +98,7 @@ export function DashboardModalProvider({ children }: { children: ReactNode }) {
         title="New Group"
         preventBackdropClose={isCreating}
         headerContent={
-          <p className="text-center text-[13px] leading-[18px] text-[#a3a3a3]">
+          <p className="text-center text-[13px] leading-[18px] text-text-on-dark-muted">
             Create a shared PKR ledger for roommates, a trip, or lunch friends.
           </p>
         }
@@ -101,7 +107,7 @@ export function DashboardModalProvider({ children }: { children: ReactNode }) {
           {createState.status === "error" && createState.message ? (
             <div
               role="alert"
-              className="rounded-[16px] border border-[#fecdd3] bg-[#ffe4e6] px-4 py-3 text-[13px] leading-[18px] font-medium text-[#be123c]"
+              className="rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-owes-text"
             >
               {createState.message}
             </div>
@@ -143,7 +149,7 @@ export function DashboardModalProvider({ children }: { children: ReactNode }) {
         title="Join via Link"
         preventBackdropClose={isNavigatingInvite}
         headerContent={
-          <p className="text-center text-[13px] leading-[18px] text-[#a3a3a3]">
+          <p className="text-center text-[13px] leading-[18px] text-text-on-dark-muted">
             Paste an invite link shared by a group member to preview and join.
           </p>
         }

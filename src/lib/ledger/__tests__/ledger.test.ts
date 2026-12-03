@@ -598,6 +598,13 @@ describe("DueDude Ledger — Defensive Invariants & Edge Cases", () => {
         leftAt: "2026-11-10T00:00:00Z", // already left -> skipped
       },
       {
+        userId: "guest1",
+        role: "member",
+        isGuest: true,
+        joinedAt: "2026-11-01T11:00:00Z", // offline member joined earlier -> skipped
+        leftAt: null,
+      },
+      {
         userId: "u4",
         role: "member",
         joinedAt: "2026-11-02T09:00:00Z",
@@ -605,7 +612,7 @@ describe("DueDude Ledger — Defensive Invariants & Edge Cases", () => {
       },
     ];
 
-    // Earliest active remaining member (u3 joined at 08:00 before u4 at 09:00; u2 already left) is promoted.
+    // Earliest active registered member (u3 joined at 08:00; u2 left; guest1 is offline) is promoted.
     expect(selectNextOwnerOnLeave("u1", members)).toBe("u3");
   });
 });

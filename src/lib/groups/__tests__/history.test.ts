@@ -8,6 +8,7 @@ import {
   getDateBoundsForPreset,
   mergeDeletedItemsChronologically,
   mergeHistoryChronologically,
+  sortHistoryEntries,
 } from "../history";
 
 const U_ALI = "11111111-1111-4111-8111-111111111111";
@@ -183,6 +184,35 @@ describe("Unified History & Multi-Criteria Filters (Task T9)", () => {
       dateFrom: "",
       dateTo: "",
     });
+  });
+
+  it("filters by free-text searchQuery and sorts newest, oldest, A-Z, and Z-A", () => {
+    const merged = mergeHistoryChronologically(EXPENSES, SETTLEMENTS);
+
+    const raastSearch = filterHistoryItems(merged, {
+      dateFrom: "",
+      dateTo: "",
+      category: "all",
+      memberId: "all",
+      searchQuery: "raast",
+    });
+    expect(raastSearch.map((item) => item.id)).toEqual(["set-1"]);
+
+    expect(sortHistoryEntries(merged, "oldest").map((item) => item.id)).toEqual([
+      "exp-2",
+      "exp-1",
+      "set-1",
+    ]);
+    expect(sortHistoryEntries(merged, "az").map((item) => item.id)).toEqual([
+      "exp-2",
+      "exp-1",
+      "set-1",
+    ]);
+    expect(sortHistoryEntries(merged, "za").map((item) => item.id)).toEqual([
+      "set-1",
+      "exp-1",
+      "exp-2",
+    ]);
   });
 });
 

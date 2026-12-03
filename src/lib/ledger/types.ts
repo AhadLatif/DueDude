@@ -122,6 +122,7 @@ export interface SimplifiedTransfer {
 export interface GroupMemberLedgerState {
   readonly userId: string;
   readonly role?: "owner" | "member";
+  readonly isGuest?: boolean;
   readonly joinedAt?: Date | string;
   readonly leftAt?: Date | string | null;
 }

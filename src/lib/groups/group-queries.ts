@@ -34,6 +34,7 @@ export interface GroupMemberProfile {
   readonly userId: string;
   readonly fullName: string;
   readonly role: GroupRole;
+  readonly isGuest: boolean;
   readonly joinedAt: Date;
   readonly netPaisa: number;
   readonly isCurrentUser: boolean;
@@ -116,6 +117,7 @@ export interface GroupDeletedSettlementItem {
 export interface GroupHistoryMemberOption {
   readonly userId: string;
   readonly fullName: string;
+  readonly isGuest: boolean;
   readonly isActive: boolean;
   readonly isCurrentUser: boolean;
 }
@@ -249,6 +251,7 @@ export const getGroupWorkspaceData = cache(
             joinedAt: groupMembers.joinedAt,
             leftAt: groupMembers.leftAt,
             fullName: users.fullName,
+            isGuest: users.isGuest,
           })
           .from(groupMembers)
           .innerJoin(users, eq(users.id, groupMembers.userId))
@@ -448,6 +451,7 @@ export const getGroupWorkspaceData = cache(
       userId: member.userId,
       fullName: member.fullName,
       role: member.role,
+      isGuest: member.isGuest,
       joinedAt: member.joinedAt,
       netPaisa: netBalances[member.userId] ?? 0,
       isCurrentUser: member.userId === userId,
@@ -530,10 +534,15 @@ export const getGroupWorkspaceData = cache(
         departedMemberIds.has(s.paidBy) || departedMemberIds.has(s.paidTo),
     }));
 
+  const registeredActiveMemberCount = activeMembers.filter(
+    (m) => !m.isGuest,
+  ).length;
+
   const historyMembers: GroupHistoryMemberOption[] = [
     ...activeMembers.map((member) => ({
       userId: member.userId,
       fullName: member.fullName,
+      isGuest: member.isGuest,
       isActive: true,
       isCurrentUser: member.isCurrentUser,
     })),
@@ -543,6 +552,7 @@ export const getGroupWorkspaceData = cache(
       .map((member) => ({
         userId: member.userId,
         fullName: member.fullName,
+        isGuest: member.isGuest,
         isActive: false,
         isCurrentUser: member.userId === userId,
       })),
@@ -569,7 +579,7 @@ export const getGroupWorkspaceData = cache(
     canCurrentUserLeave: canMemberLeaveGroup(
       userId,
       netBalances,
-      activeMembers.length,
+      registeredActiveMemberCount,
     ),
     canDeleteGroup: canDeleteGroup(netBalances),
   };

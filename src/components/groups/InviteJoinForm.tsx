@@ -6,7 +6,7 @@ import {
   type GroupActionResult,
   joinGroupByTokenAction,
 } from "@/app/groups/actions";
-import { PrimaryButton } from "@/components/ui";
+import { PrimaryButton, useActionToast } from "@/components/ui";
 
 export interface InviteJoinFormProps {
   token: string;
@@ -21,6 +21,7 @@ export function InviteJoinForm({ token }: InviteJoinFormProps) {
     joinGroupByTokenAction,
     INITIAL_STATE,
   );
+  useActionToast(state, "Could not join group");
 
   return (
     <form action={formAction} className="flex flex-col gap-3">
@@ -29,7 +30,7 @@ export function InviteJoinForm({ token }: InviteJoinFormProps) {
       {state.status === "error" && state.message ? (
         <div
           role="alert"
-          className="rounded-[16px] border border-[#fecdd3] bg-[#ffe4e6] px-4 py-3 text-[13px] leading-[18px] font-medium text-[#be123c]"
+          className="rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-owes-text"
         >
           {state.message}
         </div>
@@ -41,7 +42,7 @@ export function InviteJoinForm({ token }: InviteJoinFormProps) {
 
       <Link
         href="/dashboard"
-        className="inline-flex h-10 items-center justify-center rounded-full text-[13px] font-medium text-[#737373] transition-colors hover:text-[#171717] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+        className="inline-flex h-10 items-center justify-center rounded-full text-[13px] font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
       >
         Cancel
       </Link>

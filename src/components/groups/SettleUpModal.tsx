@@ -16,6 +16,7 @@ import {
 } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { getTodayIsoDate } from "@/lib/dates";
+import { createClientUuid } from "@/lib/ids";
 import type {
   GroupMemberProfile,
   GroupSettlementItem,
@@ -70,7 +71,7 @@ export function SettleUpModal({
   const router = useRouter();
   const isCustomMode = !prefilledTransfer && !rerecordTarget;
 
-  const [submissionId, setSubmissionId] = useState(() => crypto.randomUUID());
+  const [submissionId, setSubmissionId] = useState(() => createClientUuid());
   const [paidBy, setPaidBy] = useState("");
   const [paidTo, setPaidTo] = useState("");
   const [amountInput, setAmountInput] = useState("");
@@ -82,7 +83,7 @@ export function SettleUpModal({
   useEffect(() => {
     if (!open) return;
     setServerError(null);
-    setSubmissionId(crypto.randomUUID());
+    setSubmissionId(createClientUuid());
 
     if (rerecordTarget) {
       setPaidBy(rerecordTarget.paidBy);
@@ -279,16 +280,16 @@ export function SettleUpModal({
       preventBackdropClose={isPending}
       headerContent={
         <div className="flex flex-col items-center pb-1 text-center">
-          <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/10 bg-[#1c1c1e] px-3 py-1.5 text-[13px] font-medium text-white">
+          <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-white/10 bg-surface-dark-card px-3 py-1.5 text-[13px] font-medium text-white">
             <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-white/15 text-[11px] font-bold">
               {payerLabel.charAt(0).toUpperCase()}
             </span>
             <span className="truncate">{payerLabel}</span>
             <ArrowRight
-              className="size-3.5 shrink-0 text-[#a3a3a3]"
+              className="size-3.5 shrink-0 text-text-on-dark-muted"
               aria-hidden="true"
             />
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-[#111111]">
+            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-background-dark">
               {receiverLabel.charAt(0).toUpperCase()}
             </span>
             <span className="truncate">{receiverLabel}</span>
@@ -296,12 +297,12 @@ export function SettleUpModal({
 
           <label
             htmlFor={amountInputId}
-            className="mt-4 text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-[#a3a3a3] uppercase"
+            className="mt-4 text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-on-dark-muted uppercase"
           >
             Enter Settlement Amount
           </label>
           <div className="mt-1.5 flex items-baseline justify-center gap-2">
-            <span className="shrink-0 text-[22px] font-bold tracking-[-0.4px] text-[#737373]">
+            <span className="shrink-0 text-[22px] font-bold tracking-[-0.4px] text-text-secondary">
               PKR
             </span>
             <input
@@ -317,7 +318,7 @@ export function SettleUpModal({
               style={{
                 width: `${Math.max(4.5, (amountInput || "0.00").length + 0.5)}ch`,
               }}
-              className="min-w-[4.5ch] max-w-[11ch] bg-transparent text-left text-[32px] leading-[38px] font-bold tracking-[-0.8px] text-white tabular-nums placeholder:text-[#52525b] focus:outline-none"
+              className="min-w-[4.5ch] max-w-[11ch] bg-transparent text-left text-[32px] leading-[38px] font-bold tracking-[-0.8px] text-white tabular-nums placeholder:text-text-form-label focus:outline-none"
             />
           </div>
           {amountErrorMessage ? (
@@ -332,7 +333,7 @@ export function SettleUpModal({
         {serverError ? (
           <div
             role="alert"
-            className="rounded-[16px] border border-[#fecdd3] bg-[#ffe4e6] px-4 py-3 text-[13px] leading-[18px] font-medium text-[#be123c]"
+            className="rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-owes-text"
           >
             {serverError}
           </div>
@@ -360,7 +361,7 @@ export function SettleUpModal({
         {isSamePerson ? (
           <div
             role="alert"
-            className="rounded-[16px] border border-[#fecdd3] bg-[#ffe4e6] px-4 py-2.5 text-[12px] font-medium text-[#be123c]"
+            className="rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-2.5 text-[12px] font-medium text-status-owes-text"
           >
             Payer and receiver must be two different group members.
           </div>
@@ -384,27 +385,27 @@ export function SettleUpModal({
           enterKeyHint="done"
         />
 
-        <div className="grid grid-cols-2 divide-x divide-[#e5e7eb] rounded-[16px] border border-[#e5e7eb] bg-[#f9fafb] p-3.5">
+        <div className="grid grid-cols-2 divide-x divide-border-navigation rounded-[16px] border border-border-navigation bg-surface-subtle p-3.5">
           <div className="pr-3">
-            <p className="text-[11px] font-medium text-[#737373]">
+            <p className="text-[11px] font-medium text-text-secondary">
               Original Balance Owed
             </p>
-            <p className="mt-1 text-[15px] font-bold text-[#171717] tabular-nums">
+            <p className="mt-1 text-[15px] font-bold text-text-primary tabular-nums">
               {formatPaisaToPkr(expectedOwedPaisa)}
             </p>
           </div>
           <div className="pl-3 text-right">
-            <p className="text-[11px] font-medium text-[#737373]">
+            <p className="text-[11px] font-medium text-text-secondary">
               New Balance After
             </p>
             <p
               className={cn(
                 "mt-1 text-[15px] font-bold tabular-nums",
                 remainingAfterPaisa === 0
-                  ? "text-[#15803d]"
+                  ? "text-status-settled-text"
                   : remainingAfterPaisa < 0
-                    ? "text-[#92400e]"
-                    : "text-[#171717]",
+                    ? "text-status-warning-text"
+                    : "text-text-primary",
               )}
             >
               {remainingAfterPaisa === 0
@@ -419,7 +420,7 @@ export function SettleUpModal({
         {isOverSettlement ? (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-[16px] border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[12px] leading-[17px] font-medium text-[#92400e]"
+            className="flex items-start gap-2.5 rounded-[16px] border border-status-warning-border bg-status-warning-bg px-4 py-3 text-[12px] leading-[17px] font-medium text-status-warning-text"
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>

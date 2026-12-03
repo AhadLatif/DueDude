@@ -1,70 +1,118 @@
-import { BrandLockup, WorkspaceShell } from "@/components/ui";
+import { BrandLockup, Skeleton, WorkspaceShell } from "@/components/ui";
 
 export default function DashboardLoading() {
-  const sidebarSkeleton = (
-    <div className="flex flex-1 flex-col justify-between px-5 pt-2 pb-6">
-      <div className="flex flex-col gap-7">
-        <div className="px-1">
-          <BrandLockup variant="compact" />
+  const railSkeleton = (
+    <div className="flex h-dvh overflow-hidden rounded-r-[28px] bg-background-dark">
+      <div className="flex w-[68px] flex-col items-center justify-between border-r border-white/8 py-5">
+        <div className="flex flex-col items-center gap-4">
+          <Skeleton tone="dark" className="size-10 rounded-[13px]" />
+          <div className="h-px w-7 bg-white/10" />
+          <Skeleton tone="dark" className="size-10 rounded-[13px]" />
         </div>
-        <div className="flex flex-col gap-2.5">
-          <div className="h-11 rounded-[14px] bg-white/10 animate-pulse" />
-          <div className="mt-3 h-9 rounded-[12px] bg-white/5 animate-pulse" />
-          <div className="h-9 rounded-[12px] bg-white/5 animate-pulse" />
+        <Skeleton tone="dark" className="size-10 rounded-full" />
+      </div>
+      <div className="flex w-[228px] flex-col justify-between px-4 py-5">
+        <div className="flex flex-col gap-3">
+          <Skeleton tone="dark" className="h-3 w-20 rounded-full" />
+          <Skeleton tone="dark" className="h-6 w-28 rounded-full" />
+          <div className="mt-3 flex flex-col gap-2">
+            <Skeleton tone="dark" className="h-10 rounded-[12px]" />
+            <Skeleton tone="dark" className="h-10 rounded-[12px]" />
+            <Skeleton tone="dark" className="h-10 rounded-[12px]" />
+          </div>
         </div>
       </div>
-      <div className="h-12 rounded-[14px] bg-white/10 animate-pulse" />
     </div>
   );
 
   const mobileHeaderSkeleton = (
     <div className="mx-auto w-full max-w-[760px] px-5 pt-6 pb-6 md:px-8">
       <div className="flex items-center justify-between">
-        <span className="text-[20px] leading-[26px] font-bold tracking-[-0.5px] text-white">
-          DueDude
-        </span>
-        <div className="h-4 w-20 rounded-full bg-white/10 animate-pulse" />
+        <BrandLockup variant="compact" />
+        <Skeleton tone="dark" className="h-4 w-24 rounded-full" />
       </div>
       <div className="mt-6 flex flex-col items-center gap-2">
-        <div className="h-3 w-28 rounded-full bg-white/10 animate-pulse" />
-        <div className="h-9 w-44 rounded-full bg-white/15 animate-pulse" />
+        <Skeleton tone="dark" className="h-3 w-28 rounded-full" />
+        <Skeleton tone="dark" className="h-9 w-44 rounded-full" />
       </div>
       <div className="mt-5 grid grid-cols-2 gap-3">
-        <div className="h-16 rounded-[16px] bg-[#1c1c1e] animate-pulse" />
-        <div className="h-16 rounded-[16px] bg-[#1c1c1e] animate-pulse" />
+        <div className="rounded-[16px] border border-white/10 bg-surface-dark-card p-3.5">
+          <Skeleton tone="dark" className="h-3 w-20 rounded-full" />
+          <Skeleton tone="dark" className="mt-2 h-5 w-24 rounded-full" />
+        </div>
+        <div className="rounded-[16px] border border-white/10 bg-surface-dark-card p-3.5">
+          <Skeleton tone="dark" className="h-3 w-20 rounded-full" />
+          <Skeleton tone="dark" className="mt-2 h-5 w-24 rounded-full" />
+        </div>
       </div>
     </div>
   );
 
   return (
     <WorkspaceShell
-      sidebarExpanded={sidebarSkeleton}
-      sidebarCollapsed={<div className="flex-1" />}
+      desktopSidebar={railSkeleton}
       mobileHeader={mobileHeaderSkeleton}
     >
-      <div className="hidden lg:block">
-        <div className="border-b border-[#e5e7eb] pb-5">
-          <div className="h-3.5 w-20 rounded-full bg-[#f3f4f6] animate-pulse" />
-          <div className="mt-2 h-8 w-64 rounded-full bg-[#f3f4f6] animate-pulse" />
-        </div>
-        <div className="mt-6 grid grid-cols-3 gap-5">
-          <div className="h-[144px] rounded-[20px] bg-[#111111]/90 animate-pulse" />
-          <div className="h-[144px] rounded-[20px] border border-[#e5e7eb] bg-[#f9fafb] animate-pulse" />
-          <div className="h-[144px] rounded-[20px] border border-[#e5e7eb] bg-[#f9fafb] animate-pulse" />
-        </div>
-      </div>
+      <div
+        role="status"
+        aria-label="Loading dashboard"
+        className="flex flex-1 flex-col"
+      >
+        <span className="visually-hidden">
+          Loading your groups and balances...
+        </span>
 
-      <div className="flex flex-col gap-4 lg:mt-9">
-        <div className="flex items-center justify-between">
-          <div className="h-6 w-32 rounded-full bg-[#f3f4f6] animate-pulse" />
-          <div className="h-4 w-24 rounded-full bg-[#f3f4f6] animate-pulse" />
+        <div className="hidden lg:block">
+          <div className="border-b border-border-navigation pb-5">
+            <Skeleton className="h-3.5 w-24 rounded-full" />
+            <Skeleton className="mt-2.5 h-8 w-64 rounded-full" />
+          </div>
+          <div className="mt-6 grid grid-cols-3 gap-5">
+            <div className="flex min-h-[144px] flex-col justify-between rounded-[20px] bg-background-dark p-5">
+              <Skeleton tone="dark" className="h-3.5 w-32 rounded-full" />
+              <Skeleton tone="dark" className="h-9 w-44 rounded-full" />
+            </div>
+            <div className="flex min-h-[144px] flex-col justify-between rounded-[20px] border border-border-navigation bg-white p-5">
+              <Skeleton className="h-3.5 w-28 rounded-full" />
+              <Skeleton className="h-8 w-36 rounded-full" />
+            </div>
+            <div className="flex min-h-[144px] flex-col justify-between rounded-[20px] border border-border-navigation bg-white p-5">
+              <Skeleton className="h-3.5 w-28 rounded-full" />
+              <Skeleton className="h-8 w-36 rounded-full" />
+            </div>
+          </div>
         </div>
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-          <div className="h-24 rounded-[16px] border border-[#e5e7eb] bg-[#f9fafb] animate-pulse md:h-[168px] md:rounded-[20px]" />
-          <div className="h-24 rounded-[16px] border border-[#e5e7eb] bg-[#f9fafb] animate-pulse md:h-[168px] md:rounded-[20px]" />
+
+        <div className="flex flex-col gap-4 lg:mt-9">
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-6 w-32 rounded-full" />
+            <Skeleton className="h-4 w-24 rounded-full" />
+          </div>
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((card) => (
+              <div
+                key={card}
+                className="flex flex-col justify-between rounded-[18px] border border-border-navigation bg-white p-5 md:min-h-[164px] md:rounded-[20px]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <Skeleton className="size-10 rounded-full" />
+                    <div className="flex flex-col gap-1.5">
+                      <Skeleton className="h-4 w-28 rounded-full" />
+                      <Skeleton className="h-3 w-20 rounded-full" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-surface-navigation pt-3">
+                  <Skeleton className="h-3 w-20 rounded-full" />
+                  <Skeleton className="h-5 w-28 rounded-full" />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </WorkspaceShell>
   );
 }
-

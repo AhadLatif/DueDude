@@ -1,25 +1,41 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import {
+  useActionState,
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+} from "react";
 import {
   Check,
+  CheckCircle2,
   Copy,
   Link2,
   LogOut,
   RefreshCw,
+  Settings,
   ShieldAlert,
   Trash2,
+  Users,
 } from "lucide-react";
 import {
   deleteGroupAction,
   type GroupActionResult,
   leaveGroupAction,
   rotateInviteTokenAction,
+  updateGroupInfoAction,
 } from "@/app/groups/actions";
 import {
   CompactButton,
   PrimaryButton,
+  SettingsCardPanel,
+  type SettingsSectionTabItem,
+  SettingsTabStrip,
   SheetModal,
+  TextField,
+  useActionToast,
+  useSyncedSettingsTab,
   useToast,
 } from "@/components/ui";
 import type { GroupRole } from "@/db/schema";
@@ -28,24 +44,26 @@ import { formatSignedPaisaToPkr } from "@/lib/ledger";
 import { useCopyInviteLink } from "./useCopyInviteLink";
 
 export interface GroupSettingsTabProps {
-  groupId: string;
-  groupName: string;
-  inviteToken: string;
-  appBaseUrl: string;
-  currentUserRole: GroupRole;
-  activeMembers: ReadonlyArray<GroupMemberProfile>;
-  canCurrentUserLeave: boolean;
-  currentUserNetPaisa: number;
-  canDeleteGroup: boolean;
+  readonly groupId: string;
+  readonly groupName: string;
+  readonly groupDescription: string | null;
+  readonly inviteToken: string;
+  readonly appBaseUrl: string;
+  readonly currentUserRole: GroupRole;
+  readonly activeMembers: ReadonlyArray<GroupMemberProfile>;
+  readonly canCurrentUserLeave: boolean;
+  readonly currentUserNetPaisa: number;
+  readonly canDeleteGroup: boolean;
 }
 
 const INITIAL_ACTION_STATE: GroupActionResult = { status: "idle" };
 
-// Houses invite-link sharing/rotation, Leave Group (gated on a PKR 0.00 personal balance),
-// and owner-only Delete Group (gated on every member in the group being at PKR 0.00).
+// Group settings tabs for editing group info, sharing/rotating the invite link, leaving
+// (when settled at PKR 0.00), and owner-only deletion.
 export function GroupSettingsTab({
   groupId,
   groupName,
+  groupDescription,
   inviteToken,
   appBaseUrl,
   currentUserRole,
@@ -56,6 +74,36 @@ export function GroupSettingsTab({
 }: GroupSettingsTabProps) {
   const { toast } = useToast();
   const isOwner = currentUserRole === "owner";
+
+  const sectionTabs = useMemo<ReadonlyArray<SettingsSectionTabItem>>(() => {
+    const base: SettingsSectionTabItem[] = [
+      { id: "group-general", label: "General" },
+      { id: "group-invite", label: "Invite Link" },
+      { id: "group-membership", label: "Membership" },
+    ];
+    if (isOwner) {
+      base.push({ id: "group-danger", label: "Danger Zone", tone: "danger" });
+    }
+    return base;
+  }, [isOwner]);
+
+  const [activeSubTab, setActiveSubTab] = useSyncedSettingsTab(sectionTabs);
+
+  const [nameInput, setNameInput] = useState(groupName);
+  const [descriptionInput, setDescriptionInput] = useState(
+    groupDescription ?? "",
+  );
+
+  useEffect(() => {
+    setNameInput(groupName);
+    setDescriptionInput(groupDescription ?? "");
+  }, [groupName, groupDescription]);
+
+  const [infoState, infoFormAction, isUpdatingInfo] = useActionState(
+    updateGroupInfoAction,
+    INITIAL_ACTION_STATE,
+  );
+  useActionToast(infoState, "Could not update group");
 
   const {
     inviteUrl,
@@ -79,12 +127,14 @@ export function GroupSettingsTab({
     leaveGroupAction,
     INITIAL_ACTION_STATE,
   );
+  useActionToast(leaveState, "Could not leave group");
 
   const [isDeleteGroupOpen, setIsDeleteGroupOpen] = useState(false);
   const [deleteState, deleteFormAction, isDeletingGroup] = useActionState(
     deleteGroupAction,
     INITIAL_ACTION_STATE,
   );
+  useActionToast(deleteState, "Could not delete group");
 
   function handleConfirmResetLink() {
     setResetMessage(null);
@@ -94,7 +144,10 @@ export function GroupSettingsTab({
         setIsResetOpen(false);
         const msg = res.message ?? "Invite link reset.";
         setResetMessage(msg);
-        toast.success("Invite link rotated", "Previous invite links are now invalid.");
+        toast.success(
+          "Invite link rotated",
+          "Previous invite links are now invalid.",
+        );
       } else {
         const msg = res.message ?? "Failed to reset invite link.";
         setResetMessage(msg);
@@ -104,51 +157,142 @@ export function GroupSettingsTab({
   }
 
   const otherActiveOwnersCount = activeMembers.filter(
-    (m) => m.role === "owner" && !m.isCurrentUser,
+    (m) => m.role === "owner" && !m.isCurrentUser && !m.isGuest,
+  ).length;
+  const registeredActiveOthersCount = activeMembers.filter(
+    (m) => !m.isCurrentUser && !m.isGuest,
   ).length;
   const isSoleOwnerWithOthers =
-    isOwner && otherActiveOwnersCount === 0 && activeMembers.length > 1;
+    isOwner && otherActiveOwnersCount === 0 && registeredActiveOthersCount > 0;
+
+  const isInfoUnchanged =
+    nameInput.trim() === groupName.trim() &&
+    descriptionInput.trim() === (groupDescription ?? "").trim();
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Shareable Invite Link & Owner Reset */}
-      <section
-        aria-labelledby="settings-invite-heading"
-        className="rounded-[20px] border border-[#e5e7eb] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]"
+      <SettingsTabStrip
+        items={sectionTabs}
+        activeId={activeSubTab}
+        onSelect={setActiveSubTab}
+        idPrefix="group-settings"
+        ariaLabel="Group settings sections"
+      />
+
+      <SettingsCardPanel
+        id="group-general"
+        activeId={activeSubTab}
+        idPrefix="group-settings"
+        title="Group Information"
+        icon={<Settings className="size-4" />}
+        description={
+          isOwner
+            ? "Update the group name and optional description shown across everyone's ledger."
+            : "Only group owners can rename the group or edit its description."
+        }
       >
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2
-              id="settings-invite-heading"
-              className="text-[16px] leading-[22px] font-bold tracking-[-0.3px] text-[#171717]"
-            >
-              Invite Link &amp; Access
-            </h2>
-            <p className="mt-0.5 text-[12px] text-[#737373]">
-              Share this link so friends can join{" "}
-              <strong className="font-semibold text-[#171717]">
+        {isOwner ? (
+          <form action={infoFormAction} className="flex flex-col gap-4">
+            <input type="hidden" name="groupId" value={groupId} />
+
+            {infoState.status === "error" && infoState.message ? (
+              <div
+                role="alert"
+                className="rounded-[14px] border border-status-owes-border bg-status-owes-bg px-3.5 py-2.5 text-[13px] font-medium text-status-owes-text"
+              >
+                {infoState.message}
+              </div>
+            ) : null}
+
+            <TextField
+              id="group-settings-name"
+              name="name"
+              label="Group Name"
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              minLength={2}
+              maxLength={60}
+              required
+            />
+
+            <TextField
+              id="group-settings-description"
+              name="description"
+              label="Description (Optional)"
+              value={descriptionInput}
+              onChange={(e) => setDescriptionInput(e.target.value)}
+              placeholder="Hostel groceries, shared bills, or trip fund"
+              maxLength={200}
+            />
+
+            <div className="pt-1">
+              <PrimaryButton
+                type="submit"
+                adornment="check"
+                loading={isUpdatingInfo}
+                disabled={isInfoUnchanged || nameInput.trim().length < 2}
+                className="sm:w-auto sm:min-w-[180px] sm:px-6"
+              >
+                Save Group Info
+              </PrimaryButton>
+            </div>
+          </form>
+        ) : (
+          <div className="flex flex-col gap-3 rounded-[16px] border border-border-navigation bg-surface-subtle p-4">
+            <div>
+              <p className="text-[11px] font-semibold tracking-[0.5px] text-text-secondary uppercase">
+                Group Name
+              </p>
+              <p className="mt-0.5 text-[14px] font-semibold text-text-primary">
                 {groupName}
-              </strong>
-              .
-            </p>
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold tracking-[0.5px] text-text-secondary uppercase">
+                Description
+              </p>
+              <p className="mt-0.5 text-[13px] text-text-secondary">
+                {groupDescription || "No group description set."}
+              </p>
+            </div>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#dcfce7] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803d]">
+        )}
+      </SettingsCardPanel>
+
+      <SettingsCardPanel
+        id="group-invite"
+        activeId={activeSubTab}
+        idPrefix="group-settings"
+        title="Invite Link & Access"
+        icon={<Link2 className="size-4" />}
+        badge={
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-status-settled-bg px-2.5 py-0.5 text-[11px] font-semibold text-status-settled-text">
             <span
               aria-hidden="true"
-              className="size-1.5 rounded-full bg-[#10b981]"
+              className="size-1.5 rounded-full bg-status-active"
             />
             <span>Active</span>
           </span>
-        </div>
-
-        <div className="mt-4 flex items-center justify-between gap-2 rounded-full border border-[#e5e7eb] bg-[#f9fafb] py-1.5 pr-1.5 pl-3.5">
+        }
+        description={
+          <>
+            Share this link so roommates or friends with a DueDude account can
+            join{" "}
+            <strong className="font-semibold text-text-primary">
+              {groupName}
+            </strong>
+            .
+          </>
+        }
+      >
+        <div className="flex items-center justify-between gap-2 rounded-full border border-border-navigation bg-surface-subtle py-1.5 pr-1.5 pl-3.5">
           <div className="flex min-w-0 items-center gap-2">
             <Link2
-              className="size-4 shrink-0 text-[#737373]"
+              className="size-4 shrink-0 text-text-secondary"
               aria-hidden="true"
             />
             <span
-              className="truncate text-[13px] font-medium text-[#171717]"
+              className="truncate text-[13px] font-medium text-text-primary"
               title={inviteUrl}
             >
               {displayInviteUrl}
@@ -183,9 +327,10 @@ export function GroupSettingsTab({
         </div>
 
         {isOwner ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12px]">
-            <span className="text-[#737373]">
-              Rotating the invite token invalidates previously shared URLs.
+          <div className="flex flex-col gap-3 rounded-[16px] border border-border-navigation bg-surface-subtle/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-[12.5px] leading-[18px] text-text-secondary">
+              Rotating the invite token immediately invalidates previously
+              shared links.
             </span>
             <button
               type="button"
@@ -193,9 +338,9 @@ export function GroupSettingsTab({
                 setResetMessage(null);
                 setIsResetOpen(true);
               }}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#e5e7eb] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#171717] transition-colors hover:bg-[#f3f4f6] focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none"
+              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-navigation bg-white px-4 text-[12.5px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
             >
-              <RefreshCw className="size-3" aria-hidden="true" />
+              <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>Reset Link</span>
             </button>
           </div>
@@ -204,31 +349,33 @@ export function GroupSettingsTab({
         {resetMessage ? (
           <p
             role="status"
-            className="mt-3 rounded-[12px] bg-[#dcfce7] px-3 py-2 text-[12px] font-medium text-[#15803d]"
+            className="rounded-[12px] bg-status-settled-bg px-3.5 py-2.5 text-[12.5px] font-medium text-status-settled-text"
           >
             {resetMessage}
           </p>
         ) : null}
-      </section>
+      </SettingsCardPanel>
 
-      {/* Group Membership & Lifecycle Controls */}
-      <section
-        aria-labelledby="settings-membership-heading"
-        className="rounded-[20px] border border-[#e5e7eb] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]"
+      <SettingsCardPanel
+        id="group-membership"
+        activeId={activeSubTab}
+        idPrefix="group-settings"
+        title="Group Membership"
+        icon={<Users className="size-4" />}
+        description="Leave this group once your personal balance is settled at PKR 0.00. Past shared expenses remain intact for the remaining members."
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2
-              id="settings-membership-heading"
-              className="text-[16px] leading-[22px] font-bold tracking-[-0.3px] text-[#171717]"
-            >
-              Membership &amp; Group Lifecycle
-            </h2>
-            <p className="mt-0.5 text-[12px] text-[#737373]">
+        <div className="flex flex-col gap-3.5 rounded-[16px] border border-border-navigation bg-surface-subtle p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[13.5px] font-semibold text-text-primary">
               {canCurrentUserLeave
-                ? "Your balance is PKR 0.00. You may leave this group anytime."
-                : activeMembers.length <= 1
-                  ? "You are the only active member. Delete the group below when you are done with it."
+                ? "Ready to leave group"
+                : "Cannot leave group yet"}
+            </p>
+            <p className="mt-0.5 text-[12.5px] leading-[18px] text-text-secondary">
+              {canCurrentUserLeave
+                ? "Your personal balance is settled at PKR 0.00."
+                : currentUserNetPaisa === 0
+                  ? "At least one other registered account member must remain unless you delete the group."
                   : `Settle your ${formatSignedPaisaToPkr(currentUserNetPaisa)} balance to PKR 0.00 before leaving.`}
             </p>
           </div>
@@ -237,44 +384,54 @@ export function GroupSettingsTab({
             type="button"
             disabled={!canCurrentUserLeave}
             onClick={() => setIsLeaveOpen(true)}
-            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#e5e7eb] bg-white px-4 text-[13px] font-semibold text-[#171717] transition-colors hover:bg-[#f3f4f6] focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-navigation bg-white px-4 text-[13px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
           >
             <LogOut className="size-3.5" aria-hidden="true" />
             <span>Leave Group</span>
           </button>
         </div>
+      </SettingsCardPanel>
 
-        {isOwner ? (
-          <div className="mt-5 flex flex-col gap-3 border-t border-[#f3f4f6] pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2.5">
-              <ShieldAlert
-                className="mt-0.5 size-4 shrink-0 text-[#be123c]"
-                aria-hidden="true"
-              />
-              <div>
-                <p className="text-[13px] font-semibold text-[#171717]">
-                  Delete {groupName}
-                </p>
-                <p className="mt-0.5 text-[12px] text-[#737373]">
-                  {canDeleteGroup
-                    ? "All group members are settled at PKR 0.00. Deletion is permanent."
-                    : "All active members must settle to PKR 0.00 before deleting this group."}
-                </p>
+      {isOwner ? (
+        <SettingsCardPanel
+          id="group-danger"
+          activeId={activeSubTab}
+          idPrefix="group-settings"
+          tone="danger"
+          title="Danger Zone"
+          icon={<ShieldAlert className="size-4" />}
+          description={`Permanently delete ${groupName} and its entire ledger. Every active participant must be settled at PKR 0.00 first.`}
+        >
+          <div className="flex flex-col gap-3.5 rounded-[16px] border border-status-owes-border/70 bg-status-owes-bg/25 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-text-primary">
+                {canDeleteGroup ? (
+                  <CheckCircle2
+                    className="size-4 shrink-0 text-status-settled-text"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span>Delete {groupName}</span>
               </div>
+              <p className="mt-0.5 text-[12.5px] leading-[18px] text-text-secondary">
+                {canDeleteGroup
+                  ? "All group members are settled at PKR 0.00. Deletion cannot be undone."
+                  : "All active members (including offline participants) must settle to PKR 0.00 before deletion."}
+              </p>
             </div>
 
             <button
               type="button"
               disabled={!canDeleteGroup}
               onClick={() => setIsDeleteGroupOpen(true)}
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#fecdd3] bg-[#ffe4e6] px-4 text-[13px] font-semibold text-[#be123c] transition-colors hover:bg-[#fecdd3]/70 focus-visible:ring-2 focus-visible:ring-[#be123c]/25 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-status-owes-border bg-status-owes-text px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#9f1239] focus-visible:ring-2 focus-visible:ring-status-owes-text/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Trash2 className="size-3.5" aria-hidden="true" />
               <span>Delete Group</span>
             </button>
           </div>
-        ) : null}
-      </section>
+        </SettingsCardPanel>
+      ) : null}
 
       {/* Confirm Reset Invite Link */}
       <SheetModal
@@ -287,26 +444,18 @@ export function GroupSettingsTab({
         preventBackdropClose={isResetPending}
       >
         <div className="flex flex-col gap-5">
-          <p className="text-[14px] leading-[20px] text-[#52525b]">
+          <p className="text-[14px] leading-[20px] text-text-form-label">
             Generating a new invite link will immediately invalidate the current
             link. Anyone who has not joined yet will need the new link.
           </p>
 
-          {resetMessage ? (
-            <div
-              role="alert"
-              className="rounded-[16px] bg-[#ffe4e6] px-4 py-3 text-[13px] font-medium text-[#be123c]"
-            >
-              {resetMessage}
-            </div>
-          ) : null}
-
           <PrimaryButton
             type="button"
+            adornment="arrow"
             loading={isResetPending}
             onClick={handleConfirmResetLink}
           >
-            Generate New Invite Link
+            Generate New Link
           </PrimaryButton>
         </div>
       </SheetModal>
@@ -323,18 +472,18 @@ export function GroupSettingsTab({
       >
         <form action={leaveFormAction} className="flex flex-col gap-5">
           <input type="hidden" name="groupId" value={groupId} />
-          <p className="text-[14px] leading-[20px] text-[#52525b]">
-            You will be marked as left from <strong>{groupName}</strong>. Past
-            expenses remain preserved for remaining members.
+          <p className="text-[14px] leading-[20px] text-text-form-label">
+            Leave <strong>{groupName}</strong>? Your balance is PKR 0.00, and
+            past shared expenses will remain preserved for the group.
             {isSoleOwnerWithOthers
-              ? " Because you are the sole owner, ownership will transfer automatically to the earliest-joined active member."
+              ? " Group ownership will automatically transfer to the longest-standing active member."
               : ""}
           </p>
 
           {leaveState.status === "error" && leaveState.message ? (
             <div
               role="alert"
-              className="rounded-[16px] bg-[#ffe4e6] px-4 py-3 text-[13px] font-medium text-[#be123c]"
+              className="rounded-[16px] bg-status-owes-bg px-4 py-3 text-[13px] font-medium text-status-owes-text"
             >
               {leaveState.message}
             </div>
@@ -358,15 +507,16 @@ export function GroupSettingsTab({
       >
         <form action={deleteFormAction} className="flex flex-col gap-5">
           <input type="hidden" name="groupId" value={groupId} />
-          <p className="text-[14px] leading-[20px] text-[#52525b]">
-            Permanently delete <strong>{groupName}</strong> and all of its
-            settled history? This cannot be undone.
+          <p className="text-[14px] leading-[20px] text-text-form-label">
+            Permanently delete <strong>{groupName}</strong> and all historical
+            expenses and settlements? Every member is settled at PKR 0.00. This
+            action cannot be undone.
           </p>
 
           {deleteState.status === "error" && deleteState.message ? (
             <div
               role="alert"
-              className="rounded-[16px] bg-[#ffe4e6] px-4 py-3 text-[13px] font-medium text-[#be123c]"
+              className="rounded-[16px] bg-status-owes-bg px-4 py-3 text-[13px] font-medium text-status-owes-text"
             >
               {deleteState.message}
             </div>
@@ -375,7 +525,7 @@ export function GroupSettingsTab({
           <PrimaryButton
             type="submit"
             loading={isDeletingGroup}
-            className="bg-[#be123c] hover:bg-[#9f1239]"
+            className="bg-status-owes-text hover:bg-[#9f1239]"
           >
             Permanently Delete Group
           </PrimaryButton>
@@ -384,4 +534,3 @@ export function GroupSettingsTab({
     </div>
   );
 }
-

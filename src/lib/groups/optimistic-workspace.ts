@@ -146,7 +146,7 @@ function recomputeWorkspace(
     canCurrentUserLeave: canMemberLeaveGroup(
       base.currentUserId,
       netBalances,
-      activeMembers.length,
+      activeMembers.filter((m) => !m.isGuest).length,
     ),
     canDeleteGroup: canDeleteGroup(netBalances),
   };

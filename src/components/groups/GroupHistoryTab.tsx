@@ -14,8 +14,10 @@ import {
   Plus,
   Receipt,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
   Utensils,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -30,10 +32,10 @@ import {
   Badge,
   DateField,
   PrimaryButton,
+  SectionToolbar,
   SelectField,
   SheetModal,
 } from "@/components/ui";
-import dynamic from "next/dynamic";
 import type { ExpenseCategory } from "@/db/schema";
 import { cn } from "@/lib/cn";
 import {
@@ -55,13 +57,12 @@ import {
   type HistoryDatePreset,
   mergeDeletedItemsChronologically,
   mergeHistoryChronologically,
+  sortHistoryEntries,
 } from "@/lib/groups/history";
 import type { OptimisticActionRunner } from "@/lib/groups/optimistic-workspace";
+import { LIST_SORT_OPTIONS, type ListSortOrder } from "@/lib/groups/sort-filter";
 import { formatPaisaToPkr, type SimplifiedTransfer } from "@/lib/ledger";
-
-const SettleUpModal = dynamic(() =>
-  import("./SettleUpModal").then((mod) => mod.SettleUpModal),
-);
+import { SettleUpModal } from "./SettleUpModal";
 
 export interface GroupHistoryTabProps {
   groupId: string;
@@ -77,6 +78,10 @@ export interface GroupHistoryTabProps {
   onEditExpense: (expense: GroupExpenseItem) => void;
   currentUserDisplayName?: string;
   onOptimisticAction?: OptimisticActionRunner;
+  searchQuery?: string;
+  sortOrder?: ListSortOrder;
+  onSortOrderChange?: (next: ListSortOrder) => void;
+  onClearExternalSearch?: () => void;
 }
 
 const CATEGORY_FILTER_OPTIONS: ReadonlyArray<{
@@ -144,6 +149,10 @@ export function GroupHistoryTab({
   onEditExpense,
   currentUserDisplayName,
   onOptimisticAction,
+  searchQuery: externalSearchQuery,
+  sortOrder: externalSortOrder,
+  onSortOrderChange,
+  onClearExternalSearch,
 }: GroupHistoryTabProps) {
   const [datePreset, setDatePreset] = useState<HistoryDatePreset>("all");
   const [dateFrom, setDateFrom] = useState("");
@@ -151,6 +160,28 @@ export function GroupHistoryTab({
   const [categoryFilter, setCategoryFilter] =
     useState<HistoryCategoryFilter>("all");
   const [memberFilter, setMemberFilter] = useState("all");
+  const [desktopSearchQuery, setDesktopSearchQuery] = useState("");
+  const [internalSortOrder, setInternalSortOrder] =
+    useState<ListSortOrder>("newest");
+
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
+  const [draftDatePreset, setDraftDatePreset] =
+    useState<HistoryDatePreset>("all");
+  const [draftDateFrom, setDraftDateFrom] = useState("");
+  const [draftDateTo, setDraftDateTo] = useState("");
+  const [draftCategory, setDraftCategory] =
+    useState<HistoryCategoryFilter>("all");
+  const [draftMember, setDraftMember] = useState("all");
+
+  const resolvedSearchQuery =
+    externalSearchQuery !== undefined && externalSearchQuery.length > 0
+      ? externalSearchQuery
+      : desktopSearchQuery;
+  const resolvedSortOrder = externalSortOrder ?? internalSortOrder;
+  const handleSortChange = (next: ListSortOrder) => {
+    setInternalSortOrder(next);
+    onSortOrderChange?.(next);
+  };
 
   const memberFilterOptions = useMemo(
     () => [
@@ -199,16 +230,24 @@ export function GroupHistoryTab({
     [activeExpenses, activeSettlements],
   );
 
-  const filteredEntries = useMemo(
-    () =>
-      filterHistoryItems(mergedEntries, {
-        dateFrom,
-        dateTo,
-        category: categoryFilter,
-        memberId: memberFilter,
-      }),
-    [mergedEntries, dateFrom, dateTo, categoryFilter, memberFilter],
-  );
+  const filteredEntries = useMemo(() => {
+    const filtered = filterHistoryItems(mergedEntries, {
+      dateFrom,
+      dateTo,
+      category: categoryFilter,
+      memberId: memberFilter,
+      searchQuery: resolvedSearchQuery,
+    });
+    return sortHistoryEntries(filtered, resolvedSortOrder);
+  }, [
+    mergedEntries,
+    dateFrom,
+    dateTo,
+    categoryFilter,
+    memberFilter,
+    resolvedSearchQuery,
+    resolvedSortOrder,
+  ]);
 
   const deletedEntries = useMemo(
     () =>
@@ -217,17 +256,73 @@ export function GroupHistoryTab({
   );
 
   const isDateRangeInvalid = Boolean(dateFrom && dateTo && dateFrom > dateTo);
+  const isDraftDateRangeInvalid = Boolean(
+    draftDateFrom && draftDateTo && draftDateFrom > draftDateTo,
+  );
+  const mobileActiveFilterCount =
+    (datePreset !== "all" ? 1 : 0) +
+    (categoryFilter !== "all" ? 1 : 0) +
+    (memberFilter !== "all" ? 1 : 0);
+
   const hasActiveFilters =
     datePreset !== "all" ||
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
     categoryFilter !== "all" ||
-    memberFilter !== "all";
+    memberFilter !== "all" ||
+    Boolean(resolvedSearchQuery.trim());
+
+  const activeSortLabel =
+    LIST_SORT_OPTIONS.find((opt) => opt.value === resolvedSortOrder)?.label ??
+    "Newest first";
+
+  const activeDatePresetLabel =
+    DATE_PRESET_OPTIONS.find((opt) => opt.value === datePreset)?.label ??
+    "All Dates";
+  const activeCategoryLabel =
+    CATEGORY_FILTER_OPTIONS.find((opt) => opt.value === categoryFilter)
+      ?.label ?? "All";
 
   const selectedMemberProfile =
     memberFilter !== "all"
       ? historyMembers.find((m) => m.userId === memberFilter)
       : undefined;
+
+  function openMobileFiltersModal() {
+    setDraftDatePreset(datePreset);
+    setDraftDateFrom(dateFrom);
+    setDraftDateTo(dateTo);
+    setDraftCategory(categoryFilter);
+    setDraftMember(memberFilter);
+    setIsMobileFiltersOpen(true);
+  }
+
+  function handleDraftDatePresetChange(nextPreset: HistoryDatePreset) {
+    setDraftDatePreset(nextPreset);
+    if (nextPreset === "custom") {
+      return;
+    }
+    const bounds = getDateBoundsForPreset(nextPreset);
+    setDraftDateFrom(bounds.dateFrom);
+    setDraftDateTo(bounds.dateTo);
+  }
+
+  function applyMobileFilters() {
+    setDatePreset(draftDatePreset);
+    setDateFrom(draftDateFrom);
+    setDateTo(draftDateTo);
+    setCategoryFilter(draftCategory);
+    setMemberFilter(draftMember);
+    setIsMobileFiltersOpen(false);
+  }
+
+  function resetDraftFilters() {
+    setDraftDatePreset("all");
+    setDraftDateFrom("");
+    setDraftDateTo("");
+    setDraftCategory("all");
+    setDraftMember("all");
+  }
 
   function handleDatePresetChange(nextPreset: HistoryDatePreset) {
     setDatePreset(nextPreset);
@@ -245,6 +340,8 @@ export function GroupHistoryTab({
     setDateTo("");
     setCategoryFilter("all");
     setMemberFilter("all");
+    setDesktopSearchQuery("");
+    onClearExternalSearch?.();
   }
 
   const actorName =
@@ -345,14 +442,103 @@ export function GroupHistoryTab({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 lg:gap-5">
       <div
         role="region"
         aria-label="Filter group history"
         className="flex flex-col gap-3"
       >
-        <div className="mx-auto flex w-full max-w-[460px] flex-col gap-2 lg:mx-0 lg:max-w-none lg:flex-row lg:flex-wrap lg:items-center">
-          <div className="grid w-full grid-cols-3 gap-2 lg:flex lg:w-auto lg:items-center">
+        {/* Mobile: Single Filters Pill Button + Active Filter Chips */}
+        <div className="mx-auto flex w-full max-w-[460px] flex-col gap-2.5 lg:hidden">
+          <button
+            type="button"
+            onClick={openMobileFiltersModal}
+            className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-border-navigation bg-white px-4 text-[13px] font-semibold text-text-primary shadow-[0_1px_2px_rgba(17,17,17,0.03)] transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+            <span>Filters</span>
+            <span
+              className={cn(
+                "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums",
+                mobileActiveFilterCount > 0
+                  ? "bg-background-dark text-white"
+                  : "bg-surface-navigation text-text-secondary",
+              )}
+            >
+              {mobileActiveFilterCount}
+            </span>
+          </button>
+
+          {hasActiveFilters ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {datePreset !== "all" ? (
+                <button
+                  type="button"
+                  onClick={() => handleDatePresetChange("all")}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-navigation px-2.5 text-[11.5px] font-medium text-text-primary transition-colors hover:bg-border-navigation"
+                >
+                  <span>Date: {activeDatePresetLabel}</span>
+                  <X className="size-3 text-text-secondary" aria-hidden="true" />
+                </button>
+              ) : null}
+
+              {categoryFilter !== "all" ? (
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter("all")}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-navigation px-2.5 text-[11.5px] font-medium text-text-primary transition-colors hover:bg-border-navigation"
+                >
+                  <span>Category: {activeCategoryLabel}</span>
+                  <X className="size-3 text-text-secondary" aria-hidden="true" />
+                </button>
+              ) : null}
+
+              {selectedMemberProfile ? (
+                <button
+                  type="button"
+                  onClick={() => setMemberFilter("all")}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-navigation px-2.5 text-[11.5px] font-medium text-text-primary transition-colors hover:bg-border-navigation"
+                >
+                  <span>Member: {selectedMemberProfile.fullName}</span>
+                  <X className="size-3 text-text-secondary" aria-hidden="true" />
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="ml-auto cursor-pointer px-1.5 text-[11.5px] font-semibold text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Desktop: Activity Header + Inline Search/Sort Row + Filter Pills */}
+        <div className="hidden lg:flex lg:flex-col lg:gap-3">
+          <SectionToolbar
+            title={`Activity (${filteredEntries.length}${
+              hasActiveFilters &&
+              filteredEntries.length !== mergedEntries.length
+                ? ` of ${mergedEntries.length}`
+                : ""
+            })`}
+            subtitle={
+              selectedMemberProfile
+                ? `Involving ${selectedMemberProfile.fullName} · ${activeSortLabel}`
+                : activeSortLabel
+            }
+            searchValue={desktopSearchQuery}
+            onSearchChange={setDesktopSearchQuery}
+            searchPlaceholder="Search transactions..."
+            searchAriaLabel="Search group activity"
+            sortOrder={resolvedSortOrder}
+            onSortChange={handleSortChange}
+            sortLabel="Sort activity"
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
             <SelectField
               label="Date range filter"
               variant="pill"
@@ -362,7 +548,7 @@ export function GroupHistoryTab({
                 handleDatePresetChange(val as HistoryDatePreset)
               }
               options={DATE_PRESET_OPTIONS}
-              containerClassName="lg:w-[152px]"
+              containerClassName="w-[152px]"
             />
 
             <SelectField
@@ -374,7 +560,7 @@ export function GroupHistoryTab({
                 setCategoryFilter(val as HistoryCategoryFilter)
               }
               options={CATEGORY_FILTER_OPTIONS}
-              containerClassName="lg:w-[164px]"
+              containerClassName="w-[164px]"
             />
 
             <SelectField
@@ -385,113 +571,110 @@ export function GroupHistoryTab({
               value={memberFilter}
               onChange={setMemberFilter}
               options={memberFilterOptions}
-              containerClassName="lg:w-[172px]"
+              containerClassName="w-[172px]"
             />
-          </div>
 
-          {hasActiveFilters ? (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-full border border-[#e5e7eb] bg-white px-3.5 text-[12px] font-medium text-[#52525b] transition-colors hover:bg-[#f3f4f6] hover:text-[#111111] focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none lg:w-auto"
-            >
-              Clear filters
-            </button>
-          ) : null}
-        </div>
-
-        {datePreset === "custom" ? (
-          <div className="rounded-[16px] border border-[#e5e7eb] bg-[#f4f3f8]/80 p-3.5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <DateField
-                label="From Date"
-                value={dateFrom}
-                max={dateTo || undefined}
-                onChange={(next) => setDateFrom(next)}
-              />
-              <DateField
-                label="To Date"
-                value={dateTo}
-                min={dateFrom || undefined}
-                onChange={(next) => setDateTo(next)}
-              />
-            </div>
-            {isDateRangeInvalid ? (
-              <p className="mt-2 text-[12px] font-medium text-[#be123c]">
-                Start date is after end date — adjust dates to see entries.
-              </p>
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="ml-auto inline-flex h-9 cursor-pointer items-center justify-center rounded-full border border-border-navigation bg-white px-3.5 text-[12px] font-medium text-text-form-label transition-colors hover:bg-surface-navigation hover:text-background-dark focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
+              >
+                Clear filters
+              </button>
             ) : null}
           </div>
-        ) : dateFrom || dateTo ? (
-          <div className="flex items-center gap-1.5 text-[12px] text-[#737373]">
-            <Calendar className="size-3.5" aria-hidden="true" />
-            <span>
-              Showing {dateFrom ? formatPlainDateLabel(dateFrom) : "earliest"} –{" "}
-              {dateTo ? formatPlainDateLabel(dateTo) : "latest"}
-            </span>
-          </div>
-        ) : null}
+
+          {datePreset === "custom" ? (
+            <div className="rounded-[16px] border border-border-navigation bg-surface-form/80 p-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <DateField
+                  label="From Date"
+                  surface="white"
+                  value={dateFrom}
+                  max={dateTo || undefined}
+                  onChange={(next) => setDateFrom(next)}
+                />
+                <DateField
+                  label="To Date"
+                  surface="white"
+                  value={dateTo}
+                  min={dateFrom || undefined}
+                  onChange={(next) => setDateTo(next)}
+                />
+              </div>
+              {isDateRangeInvalid ? (
+                <p className="mt-2 text-[12px] font-medium text-status-owes-text">
+                  Start date is after end date — adjust dates to see entries.
+                </p>
+              ) : null}
+            </div>
+          ) : dateFrom || dateTo ? (
+            <div className="flex items-center gap-1.5 text-[12px] text-text-secondary">
+              <Calendar className="size-3.5" aria-hidden="true" />
+              <span>
+                Showing {dateFrom ? formatPlainDateLabel(dateFrom) : "earliest"}{" "}
+                – {dateTo ? formatPlainDateLabel(dateTo) : "latest"}
+              </span>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {mergedEntries.length === 0 ? (
-        <div className="rounded-[20px] border border-dashed border-[#d4d4d8] bg-[#f4f3f8]/70 px-6 py-10 text-center md:py-12">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-white text-[#171717] shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)]">
+        <div className="rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-6 py-10 text-center md:py-12">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-white text-text-primary shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)]">
             <Receipt className="size-5" aria-hidden="true" />
           </div>
-          <h2 className="mt-3 text-[16px] font-bold text-[#171717]">
+          <h2 className="mt-3 text-[16px] font-bold text-text-primary">
             No group activity yet
           </h2>
-          <p className="mx-auto mt-1 max-w-[360px] text-[13px] leading-[19px] text-[#737373]">
+          <p className="mx-auto mt-1 max-w-[360px] text-[13px] leading-[19px] text-text-secondary">
             Add a shared bill or record a repayment to see the unified timeline.
           </p>
           <button
             type="button"
             onClick={onAddExpense}
-            className="mt-5 inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[#111111] px-5 text-[13px] font-semibold text-white shadow-[0px_4px_6px_-1px_rgba(0,0,0,0.1)] transition-colors hover:bg-[#1c1c1e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+            className="mt-5 inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-background-dark px-5 text-[13px] font-semibold text-white shadow-[0px_4px_6px_-1px_rgba(0,0,0,0.1)] transition-colors hover:bg-surface-dark-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
           >
             <Plus className="size-4" aria-hidden="true" />
             <span>Add Expense</span>
           </button>
         </div>
       ) : filteredEntries.length === 0 ? (
-        <div className="rounded-[20px] border border-dashed border-[#d4d4d8] bg-[#f4f3f8]/70 px-6 py-9 text-center">
-          <h2 className="text-[15px] font-bold text-[#171717]">
+        <div className="rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-6 py-9 text-center">
+          <h2 className="text-[15px] font-bold text-text-primary">
             No matching entries
           </h2>
-          <p className="mx-auto mt-1 max-w-[360px] text-[13px] leading-[19px] text-[#737373]">
+          <p className="mx-auto mt-1 max-w-[360px] text-[13px] leading-[19px] text-text-secondary">
             Try broadening your date range, category, or member filter.
           </p>
           <button
             type="button"
             onClick={clearAllFilters}
-            className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-full bg-[#111111] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-[#1c1c1e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+            className="mt-4 inline-flex h-9 cursor-pointer items-center rounded-full bg-background-dark px-4 text-[12px] font-semibold text-white transition-colors hover:bg-surface-dark-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
           >
             Reset Filters
           </button>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-[#171717]">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 lg:hidden">
+            <h2 className="text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-text-primary">
               Activity ({filteredEntries.length}
               {hasActiveFilters && filteredEntries.length !== mergedEntries.length
                 ? ` of ${mergedEntries.length}`
                 : ""}
               )
             </h2>
-            <span className="text-[12px] font-medium text-[#737373]">
+            <span className="text-[12px] font-medium text-text-secondary">
               {selectedMemberProfile
-                ? `Involving ${selectedMemberProfile.fullName}${
-                    filteredEntries.length === mergedEntries.length &&
-                    historyMembers.length <= 2
-                      ? " (in all group entries)"
-                      : ""
-                  }`
-                : "Newest first"}
+                ? `Involving ${selectedMemberProfile.fullName} · ${activeSortLabel}`
+                : activeSortLabel}
             </span>
           </div>
 
-          <ul className="divide-y divide-[#f3f4f6] rounded-[20px] border border-[#e5e7eb] bg-white px-4 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
+          <ul className="divide-y divide-surface-navigation rounded-[20px] border border-border-navigation bg-white px-4 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">
             {filteredEntries.map((entry) => {
               const rowKey = `${entry.kind}:${entry.id}`;
               const isExpanded = Boolean(expandedKeys[rowKey]);
@@ -514,22 +697,22 @@ export function GroupHistoryTab({
                       }
                       toggleRowDetails(rowKey);
                     }}
-                    className="-mx-4 cursor-pointer px-4 py-3.5 transition-colors first:rounded-t-[20px] last:rounded-b-[20px] hover:bg-[#f9fafb]/80"
+                    className="-mx-4 cursor-pointer px-4 py-3.5 transition-colors first:rounded-t-[20px] last:rounded-b-[20px] hover:bg-surface-subtle/80"
                   >
                     <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex min-w-0 items-start gap-3">
                         <span
                           aria-hidden="true"
-                          className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#f3f4f6] text-[#171717]"
+                          className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-navigation text-text-primary"
                         >
                           <Icon className="size-4" />
                         </span>
 
                         <div className="min-w-0">
-                          <p className="truncate text-[14px] leading-[20px] font-semibold text-[#171717]">
+                          <p className="truncate text-[14px] leading-[20px] font-semibold text-text-primary">
                             {expense.description}
                           </p>
-                          <p className="mt-0.5 text-[12px] leading-[17px] text-[#737373]">
+                          <p className="mt-0.5 text-[12px] leading-[17px] text-text-secondary">
                             Paid by {expense.paidByName} ·{" "}
                             {formatPlainDateLabel(expense.expenseDate)} · Split{" "}
                             {expense.splits.length}{" "}
@@ -541,7 +724,7 @@ export function GroupHistoryTab({
 
                       <div className="flex items-center justify-between gap-3 pl-13 sm:justify-end sm:pl-0">
                         <div className="flex flex-col items-start sm:items-end">
-                          <span className="text-[14px] leading-[19px] font-bold whitespace-nowrap text-[#171717] tabular-nums">
+                          <span className="text-[14px] leading-[19px] font-bold whitespace-nowrap text-text-primary tabular-nums">
                             {formatPaisaToPkr(expense.amountPaisa)}
                           </span>
                           <div className="mt-1">
@@ -552,7 +735,7 @@ export function GroupHistoryTab({
                         {expense.isLockedByDepartedMember ? (
                           <span
                             title="Locked because a participant has already left the group"
-                            className="inline-flex size-8 items-center justify-center rounded-full bg-[#f4f4f5] text-[#737373]"
+                            className="inline-flex size-8 items-center justify-center rounded-full bg-status-neutral-bg text-text-secondary"
                           >
                             <Lock className="size-3.5" aria-hidden="true" />
                             <span className="visually-hidden">
@@ -565,7 +748,7 @@ export function GroupHistoryTab({
                               type="button"
                               aria-label={`Edit ${expense.description}`}
                               onClick={() => onEditExpense(expense)}
-                              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e5e7eb] bg-white text-[#52525b] transition-colors hover:bg-[#f3f4f6] hover:text-[#111111] focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none"
+                              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border-navigation bg-white text-text-form-label transition-colors hover:bg-surface-navigation hover:text-background-dark focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
                             >
                               <Pencil className="size-3.5" aria-hidden="true" />
                             </button>
@@ -576,7 +759,7 @@ export function GroupHistoryTab({
                                 setDeleteExpenseError(null);
                                 setDeleteExpenseTarget(expense);
                               }}
-                              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e5e7eb] bg-white text-[#737373] transition-colors hover:border-[#fecdd3] hover:bg-[#ffe4e6] hover:text-[#be123c] focus-visible:ring-2 focus-visible:ring-[#be123c]/25 focus-visible:outline-none"
+                              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border-navigation bg-white text-text-secondary transition-colors hover:border-status-owes-border hover:bg-status-owes-bg hover:text-status-owes-text focus-visible:ring-2 focus-visible:ring-status-owes-text/25 focus-visible:outline-none"
                             >
                               <Trash2 className="size-3.5" aria-hidden="true" />
                             </button>
@@ -590,7 +773,7 @@ export function GroupHistoryTab({
                         type="button"
                         aria-expanded={isExpanded}
                         onClick={() => toggleRowDetails(rowKey)}
-                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-[#52525b] transition-colors hover:text-[#171717] focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none"
+                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-text-form-label transition-colors hover:text-text-primary focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
                       >
                         <span>Audit &amp; split details</span>
                         <ChevronDown
@@ -609,10 +792,10 @@ export function GroupHistoryTab({
                         )}
                       >
                         <div className="overflow-hidden">
-                          <div className="mt-2 flex flex-col gap-1.5 rounded-[12px] border border-[#f3f4f6] bg-[#f9fafb] px-3 py-2 text-[11px] leading-[16px] text-[#737373]">
+                          <div className="mt-2 flex flex-col gap-1.5 rounded-[12px] border border-surface-navigation bg-surface-subtle px-3 py-2 text-[11px] leading-[16px] text-text-secondary">
                             <p>
                               Added by{" "}
-                              <strong className="font-semibold text-[#52525b]">
+                              <strong className="font-semibold text-text-form-label">
                                 {expense.createdByName}
                               </strong>{" "}
                               ({formatAuditTimestamp(expense.createdAt)})
@@ -624,7 +807,7 @@ export function GroupHistoryTab({
                               {expense.splits.map((s) => (
                                 <span
                                   key={s.userId}
-                                  className="inline-flex items-center rounded-full border border-[#e5e7eb] bg-white px-2 py-0.5 text-[11px] font-medium text-[#52525b] tabular-nums"
+                                  className="inline-flex items-center rounded-full border border-border-navigation bg-white px-2 py-0.5 text-[11px] font-medium text-text-form-label tabular-nums"
                                 >
                                   {s.fullName}: {formatPaisaToPkr(s.amountPaisa)}
                                 </span>
@@ -651,22 +834,22 @@ export function GroupHistoryTab({
                     }
                     toggleRowDetails(rowKey);
                   }}
-                  className="-mx-4 cursor-pointer px-4 py-3.5 transition-colors first:rounded-t-[20px] last:rounded-b-[20px] hover:bg-[#f9fafb]/80"
+                  className="-mx-4 cursor-pointer px-4 py-3.5 transition-colors first:rounded-t-[20px] last:rounded-b-[20px] hover:bg-surface-subtle/80"
                 >
                   <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 items-start gap-3">
                       <span
                         aria-hidden="true"
-                        className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#dcfce7] text-[#15803d]"
+                        className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-status-settled-bg text-status-settled-text"
                       >
                         <ArrowLeftRight className="size-4" />
                       </span>
 
                       <div className="min-w-0">
-                        <p className="truncate text-[14px] leading-[20px] font-semibold text-[#171717]">
+                        <p className="truncate text-[14px] leading-[20px] font-semibold text-text-primary">
                           {settlement.paidByName} paid {settlement.paidToName}
                         </p>
-                        <p className="mt-0.5 text-[12px] leading-[17px] text-[#737373]">
+                        <p className="mt-0.5 text-[12px] leading-[17px] text-text-secondary">
                           Settlement ·{" "}
                           {formatPlainDateLabel(settlement.settledDate)}
                           {settlement.note ? ` · ${settlement.note}` : ""}
@@ -676,7 +859,7 @@ export function GroupHistoryTab({
 
                     <div className="flex items-center justify-between gap-3 pl-13 sm:justify-end sm:pl-0">
                       <div className="flex flex-col items-start sm:items-end">
-                        <span className="text-[14px] leading-[19px] font-bold whitespace-nowrap text-[#15803d] tabular-nums">
+                        <span className="text-[14px] leading-[19px] font-bold whitespace-nowrap text-status-settled-text tabular-nums">
                           {formatPaisaToPkr(settlement.amountPaisa)}
                         </span>
                         <div className="mt-1">
@@ -687,7 +870,7 @@ export function GroupHistoryTab({
                       {settlement.isLockedByDepartedMember ? (
                         <span
                           title="Locked because a party has already left the group"
-                          className="inline-flex size-8 items-center justify-center rounded-full bg-[#f4f4f5] text-[#737373]"
+                          className="inline-flex size-8 items-center justify-center rounded-full bg-status-neutral-bg text-text-secondary"
                         >
                           <Lock className="size-3.5" aria-hidden="true" />
                           <span className="visually-hidden">
@@ -700,7 +883,7 @@ export function GroupHistoryTab({
                             type="button"
                             aria-label={`Fix settlement from ${settlement.paidByName} to ${settlement.paidToName}`}
                             onClick={() => setRerecordTarget(settlement)}
-                            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e5e7eb] bg-white text-[#52525b] transition-colors hover:bg-[#f3f4f6] hover:text-[#111111] focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none"
+                            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border-navigation bg-white text-text-form-label transition-colors hover:bg-surface-navigation hover:text-background-dark focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
                           >
                             <Pencil className="size-3.5" aria-hidden="true" />
                           </button>
@@ -711,7 +894,7 @@ export function GroupHistoryTab({
                               setUndoSettlementError(null);
                               setUndoSettlementTarget(settlement);
                             }}
-                            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e5e7eb] bg-white text-[#737373] transition-colors hover:border-[#fecdd3] hover:bg-[#ffe4e6] hover:text-[#be123c] focus-visible:ring-2 focus-visible:ring-[#be123c]/25 focus-visible:outline-none"
+                            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border-navigation bg-white text-text-secondary transition-colors hover:border-status-owes-border hover:bg-status-owes-bg hover:text-status-owes-text focus-visible:ring-2 focus-visible:ring-status-owes-text/25 focus-visible:outline-none"
                           >
                             <Trash2 className="size-3.5" aria-hidden="true" />
                           </button>
@@ -725,7 +908,7 @@ export function GroupHistoryTab({
                       type="button"
                       aria-expanded={isExpanded}
                       onClick={() => toggleRowDetails(rowKey)}
-                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-[#52525b] transition-colors hover:text-[#171717] focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none"
+                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-text-form-label transition-colors hover:text-text-primary focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
                     >
                       <span>Audit details</span>
                       <ChevronDown
@@ -744,9 +927,9 @@ export function GroupHistoryTab({
                       )}
                     >
                       <div className="overflow-hidden">
-                        <div className="mt-2 rounded-[12px] border border-[#f3f4f6] bg-[#f9fafb] px-3 py-2 text-[11px] leading-[16px] text-[#737373]">
+                        <div className="mt-2 rounded-[12px] border border-surface-navigation bg-surface-subtle px-3 py-2 text-[11px] leading-[16px] text-text-secondary">
                           Recorded by{" "}
-                          <strong className="font-semibold text-[#52525b]">
+                          <strong className="font-semibold text-text-form-label">
                             {settlement.createdByName}
                           </strong>{" "}
                           ({formatAuditTimestamp(settlement.createdAt)})
@@ -765,32 +948,32 @@ export function GroupHistoryTab({
       )}
 
       {deletedEntries.length > 0 ? (
-        <details className="duedude-accordion group rounded-[16px] border border-[#e5e7eb] bg-[#f9fafb]">
-          <summary className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left text-[13px] font-medium text-[#52525b] transition-colors hover:text-[#171717] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]">
+        <details className="duedude-accordion group rounded-[16px] border border-border-navigation bg-surface-subtle">
+          <summary className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left text-[13px] font-medium text-text-form-label transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark">
             <span className="flex items-center gap-2">
-              <Trash2 className="size-4 text-[#737373]" aria-hidden="true" />
+              <Trash2 className="size-4 text-text-secondary" aria-hidden="true" />
               <span>Deleted Items ({deletedEntries.length})</span>
-              <span className="text-[12px] font-normal text-[#737373]">
+              <span className="text-[12px] font-normal text-text-secondary">
                 · Audit &amp; restore
               </span>
             </span>
             <ChevronRight
               aria-hidden="true"
-              className="size-4 text-[#737373] transition-transform group-open:rotate-90"
+              className="size-4 text-text-secondary transition-transform group-open:rotate-90"
             />
           </summary>
 
-          <div className="border-t border-[#e5e7eb] px-4 py-2">
+          <div className="border-t border-border-navigation px-4 py-2">
             {restoreError ? (
               <div
                 role="alert"
-                className="my-2 rounded-[12px] bg-[#ffe4e6] px-3.5 py-2.5 text-[12px] font-medium text-[#be123c]"
+                className="my-2 rounded-[12px] bg-status-owes-bg px-3.5 py-2.5 text-[12px] font-medium text-status-owes-text"
               >
                 {restoreError}
               </div>
             ) : null}
 
-            <ul className="divide-y divide-[#e5e7eb]">
+            <ul className="divide-y divide-border-navigation">
               {deletedEntries.map((item) => {
                 const key = `${item.kind}:${item.id}`;
                 const isThisRestoring =
@@ -801,16 +984,16 @@ export function GroupHistoryTab({
                   return (
                     <li
                       key={key}
-                      className="flex flex-col gap-2 py-3 text-[12px] text-[#737373] sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2 py-3 text-[12px] text-text-secondary sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate font-semibold text-[#52525b] line-through">
+                          <p className="truncate font-semibold text-text-form-label line-through">
                             {expense.description}
                           </p>
                           <Badge kind={expense.category} />
                         </div>
-                        <p className="mt-0.5 text-[11px] text-[#737373]">
+                        <p className="mt-0.5 text-[11px] text-text-secondary">
                           Paid by {expense.paidByName} · Deleted by{" "}
                           {expense.deletedByName} (
                           {formatAuditTimestamp(expense.deletedAt)})
@@ -818,14 +1001,14 @@ export function GroupHistoryTab({
                       </div>
 
                       <div className="flex items-center justify-between gap-3 sm:justify-end">
-                        <span className="font-semibold text-[#52525b] tabular-nums line-through">
+                        <span className="font-semibold text-text-form-label tabular-nums line-through">
                           {formatPaisaToPkr(expense.amountPaisa)}
                         </span>
 
                         {expense.isLockedByDepartedMember ? (
                           <span
                             title="Locked because a participant has left the group"
-                            className="inline-flex h-8 items-center gap-1 rounded-full bg-[#f4f4f5] px-2.5 text-[11px] font-medium text-[#737373]"
+                            className="inline-flex h-8 items-center gap-1 rounded-full bg-status-neutral-bg px-2.5 text-[11px] font-medium text-text-secondary"
                           >
                             <Lock className="size-3" aria-hidden="true" />
                             <span>Locked</span>
@@ -839,7 +1022,7 @@ export function GroupHistoryTab({
                             }
                             aria-label={`Restore ${expense.description}`}
                             className={cn(
-                              "inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[#e5e7eb] bg-white px-3 text-[12px] font-semibold text-[#111111] transition-colors hover:bg-[#111111] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]",
+                              "inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-border-navigation bg-white px-3 text-[12px] font-semibold text-background-dark transition-colors hover:bg-background-dark hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark",
                               "disabled:cursor-not-allowed disabled:opacity-50",
                             )}
                           >
@@ -861,30 +1044,30 @@ export function GroupHistoryTab({
                 return (
                   <li
                     key={key}
-                    className="flex flex-col gap-2 py-3 text-[12px] text-[#737373] sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-2 py-3 text-[12px] text-text-secondary sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate font-semibold text-[#52525b] line-through">
+                        <p className="truncate font-semibold text-text-form-label line-through">
                           {settlement.paidByName} paid {settlement.paidToName}
                         </p>
                         <Badge kind="payment" />
                       </div>
-                      <p className="mt-0.5 text-[11px] text-[#737373]">
+                      <p className="mt-0.5 text-[11px] text-text-secondary">
                         Settlement · Deleted by {settlement.deletedByName} (
                         {formatAuditTimestamp(settlement.deletedAt)})
                       </p>
                     </div>
 
                     <div className="flex items-center justify-between gap-3 sm:justify-end">
-                      <span className="font-semibold text-[#52525b] tabular-nums line-through">
+                      <span className="font-semibold text-text-form-label tabular-nums line-through">
                         {formatPaisaToPkr(settlement.amountPaisa)}
                       </span>
 
                       {settlement.isLockedByDepartedMember ? (
                         <span
                           title="Locked because a party has left the group"
-                          className="inline-flex h-8 items-center gap-1 rounded-full bg-[#f4f4f5] px-2.5 text-[11px] font-medium text-[#737373]"
+                          className="inline-flex h-8 items-center gap-1 rounded-full bg-status-neutral-bg px-2.5 text-[11px] font-medium text-text-secondary"
                         >
                           <Lock className="size-3" aria-hidden="true" />
                           <span>Locked</span>
@@ -898,7 +1081,7 @@ export function GroupHistoryTab({
                           }
                           aria-label={`Restore settlement from ${settlement.paidByName} to ${settlement.paidToName}`}
                           className={cn(
-                            "inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[#e5e7eb] bg-white px-3 text-[12px] font-semibold text-[#111111] transition-colors hover:bg-[#111111] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]",
+                            "inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-border-navigation bg-white px-3 text-[12px] font-semibold text-background-dark transition-colors hover:bg-background-dark hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark",
                             "disabled:cursor-not-allowed disabled:opacity-50",
                           )}
                         >
@@ -928,7 +1111,7 @@ export function GroupHistoryTab({
       >
         {deleteExpenseTarget ? (
           <div className="flex flex-col gap-5">
-            <p className="text-[14px] leading-[20px] text-[#52525b]">
+            <p className="text-[14px] leading-[20px] text-text-form-label">
               Remove <strong>{deleteExpenseTarget.description}</strong> (
               <strong className="tabular-nums">
                 {formatPaisaToPkr(deleteExpenseTarget.amountPaisa)}
@@ -940,7 +1123,7 @@ export function GroupHistoryTab({
             {deleteExpenseError ? (
               <div
                 role="alert"
-                className="rounded-[16px] bg-[#ffe4e6] px-4 py-3 text-[13px] font-medium text-[#be123c]"
+                className="rounded-[16px] bg-status-owes-bg px-4 py-3 text-[13px] font-medium text-status-owes-text"
               >
                 {deleteExpenseError}
               </div>
@@ -951,7 +1134,7 @@ export function GroupHistoryTab({
                 type="button"
                 loading={isDeletingExpense}
                 onClick={handleConfirmDeleteExpense}
-                className="bg-[#be123c] hover:bg-[#9f1239]"
+                className="bg-status-owes-text hover:bg-[#9f1239]"
               >
                 Delete Expense
               </PrimaryButton>
@@ -959,7 +1142,7 @@ export function GroupHistoryTab({
                 type="button"
                 disabled={isDeletingExpense}
                 onClick={() => setDeleteExpenseTarget(null)}
-                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full text-[13px] font-medium text-[#737373] transition-colors hover:text-[#171717]"
+                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full text-[13px] font-medium text-text-secondary transition-colors hover:text-text-primary"
               >
                 Cancel
               </button>
@@ -979,7 +1162,7 @@ export function GroupHistoryTab({
       >
         {undoSettlementTarget ? (
           <div className="flex flex-col gap-5">
-            <p className="text-[14px] leading-[20px] text-[#52525b]">
+            <p className="text-[14px] leading-[20px] text-text-form-label">
               Remove the recorded payment of{" "}
               <strong className="tabular-nums">
                 {formatPaisaToPkr(undoSettlementTarget.amountPaisa)}
@@ -993,7 +1176,7 @@ export function GroupHistoryTab({
             {undoSettlementError ? (
               <div
                 role="alert"
-                className="rounded-[16px] bg-[#ffe4e6] px-4 py-3 text-[13px] font-medium text-[#be123c]"
+                className="rounded-[16px] bg-status-owes-bg px-4 py-3 text-[13px] font-medium text-status-owes-text"
               >
                 {undoSettlementError}
               </div>
@@ -1004,7 +1187,7 @@ export function GroupHistoryTab({
                 type="button"
                 loading={isUndoingSettlement}
                 onClick={handleConfirmUndoSettlement}
-                className="bg-[#be123c] hover:bg-[#9f1239]"
+                className="bg-status-owes-text hover:bg-[#9f1239]"
               >
                 Undo Settlement
               </PrimaryButton>
@@ -1012,7 +1195,7 @@ export function GroupHistoryTab({
                 type="button"
                 disabled={isUndoingSettlement}
                 onClick={() => setUndoSettlementTarget(null)}
-                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full text-[13px] font-medium text-[#737373] transition-colors hover:text-[#171717]"
+                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full text-[13px] font-medium text-text-secondary transition-colors hover:text-text-primary"
               >
                 Cancel
               </button>
@@ -1021,19 +1204,98 @@ export function GroupHistoryTab({
         ) : null}
       </SheetModal>
 
-      {rerecordTarget ? (
-        <SettleUpModal
-          open={Boolean(rerecordTarget)}
-          onClose={() => setRerecordTarget(null)}
-          groupId={groupId}
-          activeMembers={activeMembers}
-          netBalances={netBalances}
-          simplifiedTransfers={simplifiedTransfers}
-          rerecordTarget={rerecordTarget}
-          currentUserDisplayName={currentUserDisplayName}
-          onOptimisticAction={onOptimisticAction}
-        />
-      ) : null}
+      <SettleUpModal
+        open={Boolean(rerecordTarget)}
+        onClose={() => setRerecordTarget(null)}
+        groupId={groupId}
+        activeMembers={activeMembers}
+        netBalances={netBalances}
+        simplifiedTransfers={simplifiedTransfers}
+        rerecordTarget={rerecordTarget}
+        currentUserDisplayName={currentUserDisplayName}
+        onOptimisticAction={onOptimisticAction}
+      />
+
+      {/* Mobile Bottom Sheet for Unified History Filters */}
+      <SheetModal
+        open={isMobileFiltersOpen}
+        onClose={() => setIsMobileFiltersOpen(false)}
+        title="Filters"
+        size="dialog"
+      >
+        <div className="flex flex-col gap-4">
+          <SelectField
+            label="Date"
+            hideInitial
+            value={draftDatePreset}
+            onChange={(val) =>
+              handleDraftDatePresetChange(val as HistoryDatePreset)
+            }
+            options={DATE_PRESET_OPTIONS}
+          />
+
+          {draftDatePreset === "custom" ? (
+            <div className="rounded-[16px] border border-border-navigation bg-surface-form/80 p-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <DateField
+                  label="From Date"
+                  surface="white"
+                  value={draftDateFrom}
+                  max={draftDateTo || undefined}
+                  onChange={setDraftDateFrom}
+                />
+                <DateField
+                  label="To Date"
+                  surface="white"
+                  value={draftDateTo}
+                  min={draftDateFrom || undefined}
+                  onChange={setDraftDateTo}
+                />
+              </div>
+              {isDraftDateRangeInvalid ? (
+                <p className="mt-2 text-[12px] font-medium text-status-owes-text">
+                  Start date is after end date.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          <SelectField
+            label="Category"
+            hideInitial
+            value={draftCategory}
+            onChange={(val) =>
+              setDraftCategory(val as HistoryCategoryFilter)
+            }
+            options={CATEGORY_FILTER_OPTIONS}
+          />
+
+          <SelectField
+            label="Member"
+            hideInitial
+            value={draftMember}
+            onChange={setDraftMember}
+            options={memberFilterOptions}
+          />
+
+          <div className="grid grid-cols-2 gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={resetDraftFilters}
+              className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-border-navigation bg-white px-4 text-[13px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={applyMobileFilters}
+              className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-background-dark px-4 text-[13px] font-semibold text-white shadow-[0_4px_10px_rgba(17,17,17,0.18)] transition-colors hover:bg-surface-dark-card"
+            >
+              Apply filters
+            </button>
+          </div>
+        </div>
+      </SheetModal>
     </div>
   );
 }
