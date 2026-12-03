@@ -171,7 +171,7 @@ describe("Unified History & Multi-Criteria Filters (Task T9)", () => {
   });
 
   it("computes location-agnostic preset date bounds accurately", () => {
-    const ref = new Date(2026, 2, 3, 23, 30, 0); // March 3, 2026 23:30 local
+    const ref = new Date("2026-03-03T23:30:00+05:00"); // March 3, 2026 23:30 PKT
     expect(getDateBoundsForPreset("last_7_days", ref)).toEqual({
       dateFrom: "2026-02-25",
       dateTo: "2026-03-03",
