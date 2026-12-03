@@ -194,7 +194,7 @@ export function SheetModal({
         pressedOutsideRef.current = false;
       }}
       className={cn(
-        "sheet-dialog inset-x-0 top-auto bottom-0 m-0 flex-col overflow-hidden rounded-t-[32px] rounded-b-none border-0 bg-[#111111] p-0 text-white shadow-[0px_-16px_48px_rgba(0,0,0,0.45)]",
+        "sheet-dialog inset-x-0 top-auto bottom-0 m-0 flex-col overflow-hidden rounded-t-[32px] rounded-b-none border-0 bg-background-dark p-0 text-white shadow-[0px_-16px_48px_rgba(0,0,0,0.45)]",
         "h-fit max-h-[92dvh] w-full max-w-none open:flex",
         isCompactDialog
           ? "md:inset-0 md:m-auto md:max-h-[85dvh] md:w-[calc(100vw-2rem)] md:max-w-[420px] md:rounded-[24px] md:border md:border-white/10 md:shadow-[0px_25px_50px_-12px_rgba(0,0,0,0.45)]"
@@ -222,7 +222,7 @@ export function SheetModal({
 
           <h1
             id={titleId}
-            className="text-[16px] leading-[22px] font-semibold tracking-[-0.2px] text-white"
+            className="px-11 text-center text-[16px] leading-[22px] font-semibold tracking-[-0.2px] text-white"
           >
             {title}
           </h1>
@@ -233,7 +233,7 @@ export function SheetModal({
 
       <div
         className={cn(
-          "flex-1 overflow-y-auto overscroll-contain rounded-t-[28px] bg-white px-6 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-[#171717]",
+          "flex-1 overflow-y-auto overscroll-contain rounded-t-[28px] bg-white px-6 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-text-primary",
           isCompactDialog
             ? "md:rounded-t-[24px] md:pt-5 md:pb-6"
             : "md:rounded-t-[28px] md:pt-6 md:pb-6",
@@ -241,7 +241,7 @@ export function SheetModal({
       >
         <div
           aria-hidden="true"
-          className="mx-auto mb-4 h-1 w-10 shrink-0 rounded-full bg-[#e5e5e5] md:hidden"
+          className="mx-auto mb-4 h-1 w-10 shrink-0 rounded-full bg-border-subtle md:hidden"
         />
         {children}
       </div>

@@ -3,19 +3,21 @@
 import Link, { type LinkProps, useLinkStatus } from "next/link";
 import { Loader2 } from "lucide-react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 
 function LinkPendingIndicator() {
   const { pending } = useLinkStatus();
-  if (!pending) return null;
+  if (!pending || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <span
       aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 top-0 z-[9998] h-[3px] overflow-hidden bg-[#111111]/10"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[9998] h-[3px] overflow-hidden bg-background-dark/10"
     >
-      <span className="block h-full w-1/2 animate-[duedude-progress_0.9s_ease-in-out_infinite] rounded-full bg-[#10b981]" />
-    </span>
+      <span className="block h-full w-1/2 animate-[duedude-progress_0.9s_ease-in-out_infinite] rounded-full bg-status-active" />
+    </span>,
+    document.body,
   );
 }
 

@@ -1,29 +1,38 @@
-import { Plus } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { BrandMark, BrandWordmark } from "./BrandMark";
 
 export interface BrandLockupProps {
   variant?: "hero" | "compact";
+  tone?: "dark" | "light";
   tagline?: string;
   className?: string;
 }
 
 export function BrandLockup({
   variant = "hero",
+  tone = "dark",
   tagline = "Shared group expenses",
   className,
 }: BrandLockupProps) {
+  const isLightSurface = tone === "light";
+
   if (variant === "compact") {
     return (
       <div className={cn("inline-flex items-center gap-2.5", className)}>
-        <span
+        <BrandMark
           aria-hidden="true"
-          className="inline-flex size-9 items-center justify-center rounded-[12px] border border-white/10 bg-white/10 backdrop-blur-[4px]"
-        >
-          <Plus className="size-4 text-white" strokeWidth={2.5} />
-        </span>
-        <span className="text-[17px] font-bold tracking-[-0.425px] text-white">
-          DueDude
-        </span>
+          className={cn(
+            "size-6 shrink-0",
+            isLightSurface ? "text-text-primary" : "text-white",
+          )}
+        />
+        <span className="sr-only">DueDude</span>
+        <BrandWordmark
+          className={cn(
+            "h-[18px] w-auto",
+            isLightSurface ? "text-text-primary" : "text-white",
+          )}
+        />
       </div>
     );
   }
@@ -35,21 +44,16 @@ export function BrandLockup({
         className,
       )}
     >
-      <div
-        aria-hidden="true"
-        className="mb-5 flex size-14 items-center justify-center rounded-[16px] border border-white/10 bg-white/10 backdrop-blur-[4px]"
-      >
-        <Plus className="size-7 text-white" strokeWidth={2.25} />
-      </div>
-      <h1 className="text-[30px] leading-[36px] font-bold tracking-[-0.75px] text-white">
-        DueDude
+      <BrandMark aria-hidden="true" className="mb-4 size-12 text-white" />
+      <h1 className="flex items-center justify-center">
+        <span className="sr-only">DueDude</span>
+        <BrandWordmark className="h-[26px] w-auto text-white" />
       </h1>
       {tagline ? (
-        <p className="mt-2 text-[14px] leading-[20px] font-medium text-[#a3a3a3]">
+        <p className="mt-2 text-[14px] leading-[20px] font-medium text-text-on-dark-muted">
           {tagline}
         </p>
       ) : null}
     </div>
   );
 }
-

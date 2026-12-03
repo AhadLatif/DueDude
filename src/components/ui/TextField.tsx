@@ -45,11 +45,11 @@ export function TextField({
       <div className="flex items-baseline justify-between pl-1.5">
         <label
           htmlFor={inputId}
-          className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-[#737373] uppercase"
+          className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase"
         >
           {label}
           {required ? (
-            <span aria-hidden="true" className="ml-0.5 text-[#ba1a1a]">
+            <span aria-hidden="true" className="ml-0.5 text-status-validation-error">
               *
             </span>
           ) : null}
@@ -58,21 +58,21 @@ export function TextField({
 
       {/* Place hints above the control so mobile autofill popovers never cover instructions. */}
       {hint ? (
-        <p id={hintId} className="pl-1.5 text-[12px] leading-[16px] text-[#737373]">
+        <p id={hintId} className="pl-1.5 text-[12px] leading-[16px] text-text-secondary">
           {hint}
         </p>
       ) : null}
 
       <div
         className={cn(
-          "flex min-h-[48px] w-full items-center gap-2 rounded-[16px] border bg-[#f3f4f6] px-4 transition-colors",
+          "flex min-h-[48px] w-full items-center gap-2 rounded-[16px] border bg-surface-navigation px-4 transition-colors",
           error
-            ? "border-[#ba1a1a] bg-[#fff5f5]"
-            : "border-transparent focus-within:border-[#111111] focus-within:bg-white",
+            ? "border-status-validation-error bg-[#fff5f5]"
+            : "border-transparent focus-within:border-background-dark focus-within:bg-white",
         )}
       >
         {prefixText ? (
-          <span className="shrink-0 text-[13px] font-semibold text-[#737373] select-none">
+          <span className="shrink-0 text-[13px] font-semibold text-text-secondary select-none">
             {prefixText}
           </span>
         ) : null}
@@ -84,7 +84,7 @@ export function TextField({
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={describedBy}
           className={cn(
-            "w-full min-w-0 bg-transparent py-2.5 text-[16px] leading-[22px] font-medium text-[#171717] placeholder:text-[#737373]",
+            "w-full min-w-0 bg-transparent py-2.5 text-[16px] leading-[22px] font-medium text-text-primary placeholder:text-text-secondary",
             "focus:outline-none",
             className,
           )}
@@ -97,7 +97,7 @@ export function TextField({
             aria-pressed={isPasswordVisible}
             aria-label={isPasswordVisible ? "Hide password" : "Show password"}
             onClick={() => setIsPasswordVisible((prev) => !prev)}
-            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#737373] transition-colors hover:bg-black/5 hover:text-[#171717] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#111111]"
+            className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-black/5 hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-background-dark"
           >
             {isPasswordVisible ? (
               <EyeOff className="size-4" aria-hidden="true" />
@@ -112,7 +112,7 @@ export function TextField({
         <p
           id={errorId}
           role="alert"
-          className="pl-1.5 text-[12px] leading-[16px] font-medium text-[#ba1a1a]"
+          className="pl-1.5 text-[12px] leading-[16px] font-medium text-status-validation-error"
         >
           {error}
         </p>

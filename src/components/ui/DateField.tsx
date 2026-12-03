@@ -13,6 +13,7 @@ export interface DateFieldProps {
   required?: boolean;
   min?: string;
   max?: string;
+  surface?: "subtle" | "white";
   containerClassName?: string;
 }
 
@@ -106,6 +107,7 @@ export function DateField({
   required = false,
   min,
   max,
+  surface = "subtle",
   containerClassName,
 }: DateFieldProps) {
   const generatedId = useId();
@@ -186,7 +188,7 @@ export function DateField({
     <div className={cn("relative flex w-full flex-col gap-1.5", containerClassName)}>
       <span
         id={labelId}
-        className="pl-1.5 text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-[#737373] uppercase"
+        className="pl-1.5 text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase"
       >
         {label}
       </span>
@@ -212,20 +214,22 @@ export function DateField({
         aria-labelledby={`${labelId} ${triggerId}`}
         className={cn(
           "flex min-h-[48px] w-full cursor-pointer items-center gap-2.5 rounded-[16px] border px-3.5 text-left transition-colors",
-          "focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none",
+          "focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none",
           isOpen
-            ? "border-[#111111] bg-white"
-            : "border-transparent bg-[#f3f4f6] hover:bg-[#eceef1]",
+            ? "border-background-dark bg-white"
+            : surface === "white"
+              ? "border-border-navigation bg-white shadow-[0_1px_2px_rgba(17,17,17,0.03)] hover:border-border-muted hover:bg-white"
+              : "border-transparent bg-surface-navigation hover:bg-[#eceef1]",
         )}
       >
         <Calendar
-          className="size-4 shrink-0 text-[#737373]"
+          className="size-4 shrink-0 text-text-secondary"
           aria-hidden="true"
         />
         <span
           className={cn(
             "truncate text-[14px] leading-[20px] font-medium",
-            value ? "text-[#171717]" : "text-[#737373]",
+            value ? "text-text-primary" : "text-text-secondary",
           )}
         >
           {formatDisplayDate(value)}
@@ -245,19 +249,19 @@ export function DateField({
             closePopover();
           }
         }}
-        className="duedude-calendar-popover w-[min(320px,calc(100vw-2rem))] rounded-[24px] border border-[#e5e7eb]/90 bg-white p-4 text-[#171717] shadow-[0_8px_28px_-4px_rgba(17,17,17,0.12),0_18px_40px_-8px_rgba(17,17,17,0.08)]"
+        className="duedude-calendar-popover w-[min(320px,calc(100vw-2rem))] rounded-[24px] border border-border-navigation/90 bg-white p-4 text-text-primary shadow-[0_8px_28px_-4px_rgba(17,17,17,0.12),0_18px_40px_-8px_rgba(17,17,17,0.08)]"
       >
         <div className="flex items-center justify-between gap-2 pb-3">
           <button
             type="button"
             onClick={() => stepMonth(-1)}
             aria-label="Previous month"
-            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e5e7eb] bg-[#f3f4f6] text-[#171717] transition-colors hover:bg-[#111111] hover:text-white focus-visible:ring-2 focus-visible:ring-[#111111]/30 focus-visible:outline-none"
+            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border-navigation bg-surface-navigation text-text-primary transition-colors hover:bg-background-dark hover:text-white focus-visible:ring-2 focus-visible:ring-background-dark/30 focus-visible:outline-none"
           >
             <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
 
-          <span className="text-[14px] font-bold tracking-[-0.2px] text-[#171717]">
+          <span className="text-[14px] font-bold tracking-[-0.2px] text-text-primary">
             {formatMonthHeading(viewYear, viewMonth)}
           </span>
 
@@ -266,7 +270,7 @@ export function DateField({
               type="button"
               onClick={() => stepMonth(1)}
               aria-label="Next month"
-              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[#e5e7eb] bg-[#f3f4f6] text-[#171717] transition-colors hover:bg-[#111111] hover:text-white focus-visible:ring-2 focus-visible:ring-[#111111]/30 focus-visible:outline-none"
+              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border-navigation bg-surface-navigation text-text-primary transition-colors hover:bg-background-dark hover:text-white focus-visible:ring-2 focus-visible:ring-background-dark/30 focus-visible:outline-none"
             >
               <ChevronRight className="size-4" aria-hidden="true" />
             </button>
@@ -274,7 +278,7 @@ export function DateField({
               type="button"
               onClick={closePopover}
               aria-label="Close calendar"
-              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-[#737373] transition-colors hover:bg-[#f3f4f6] hover:text-[#111111] sm:hidden"
+              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-surface-navigation hover:text-background-dark sm:hidden"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -285,7 +289,7 @@ export function DateField({
           {WEEKDAY_LABELS.map((dayName) => (
             <span
               key={dayName}
-              className="py-1 text-[11px] font-semibold text-[#737373]"
+              className="py-1 text-[11px] font-semibold text-text-secondary"
             >
               {dayName}
             </span>
@@ -310,16 +314,16 @@ export function DateField({
                 onClick={() => selectDate(cell.iso)}
                 className={cn(
                   "flex h-9 w-full cursor-pointer items-center justify-center rounded-full text-[13px] tabular-nums transition-colors",
-                  "focus-visible:ring-2 focus-visible:ring-[#111111]/35 focus-visible:outline-none",
+                  "focus-visible:ring-2 focus-visible:ring-background-dark/35 focus-visible:outline-none",
                   isDisabled
-                    ? "cursor-not-allowed text-[#d4d4d8]"
+                    ? "cursor-not-allowed text-border-muted"
                     : isSelected
-                      ? "bg-[#111111] font-bold text-white shadow-[0px_2px_6px_rgba(0,0,0,0.18)]"
+                      ? "bg-background-dark font-bold text-white shadow-[0px_2px_6px_rgba(0,0,0,0.18)]"
                       : isToday
-                        ? "border border-[#111111] font-semibold text-[#111111] hover:bg-[#f3f4f6]"
+                        ? "border border-background-dark font-semibold text-background-dark hover:bg-surface-navigation"
                         : cell.inMonth
-                          ? "font-medium text-[#171717] hover:bg-[#f3f4f6]"
-                          : "font-normal text-[#a3a3a3] hover:bg-[#f4f3f8]",
+                          ? "font-medium text-text-primary hover:bg-surface-navigation"
+                          : "font-normal text-text-on-dark-muted hover:bg-surface-form",
                 )}
               >
                 {cell.day}
@@ -328,17 +332,17 @@ export function DateField({
           })}
         </div>
 
-        <div className="mt-3 flex items-center justify-between border-t border-[#f3f4f6] pt-3">
+        <div className="mt-3 flex items-center justify-between border-t border-surface-navigation pt-3">
           {!required && value ? (
             <button
               type="button"
               onClick={() => selectDate("")}
-              className="cursor-pointer rounded-full px-3 py-1 text-[12px] font-medium text-[#737373] transition-colors hover:bg-[#f3f4f6] hover:text-[#111111]"
+              className="cursor-pointer rounded-full px-3 py-1 text-[12px] font-medium text-text-secondary transition-colors hover:bg-surface-navigation hover:text-background-dark"
             >
               Clear
             </button>
           ) : (
-            <span className="text-[11px] font-medium text-[#52525b]">
+            <span className="text-[11px] font-medium text-text-form-label">
               PKR Ledger Date
             </span>
           )}
@@ -347,7 +351,7 @@ export function DateField({
             type="button"
             disabled={isTodayDisabled}
             onClick={() => selectDate(todayIso)}
-            className="cursor-pointer rounded-full bg-[#111111] px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#27272a] disabled:cursor-not-allowed disabled:bg-[#e5e5ea] disabled:text-[#737373]"
+            className="cursor-pointer rounded-full bg-background-dark px-3.5 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-border-dark disabled:cursor-not-allowed disabled:bg-action-disabled disabled:text-text-secondary"
           >
             Today
           </button>

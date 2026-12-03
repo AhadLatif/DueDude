@@ -19,52 +19,52 @@ const BADGE_STYLES: Record<
 > = {
   owed: {
     container:
-      "bg-[#d1fae5] text-[#065f46] text-[10px] leading-[15px] font-semibold tracking-[0.5px] uppercase h-[19px]",
+      "bg-status-owed-bg text-status-owed-text text-[10px] leading-[15px] font-semibold tracking-[0.5px] uppercase h-[19px]",
     defaultLabel: "OWED",
   },
   owes: {
     container:
-      "bg-[#ffe4e6] text-[#be123c] text-[10px] leading-[15px] font-semibold tracking-[0.5px] uppercase h-[19px]",
+      "bg-status-owes-bg text-status-owes-text text-[10px] leading-[15px] font-semibold tracking-[0.5px] uppercase h-[19px]",
     defaultLabel: "OWES",
   },
   settled: {
     container:
-      "bg-[#f4f4f5] text-[#52525b] text-[10px] leading-[15px] font-semibold tracking-[0.5px] uppercase h-[19px]",
+      "bg-status-neutral-bg text-text-form-label text-[10px] leading-[15px] font-semibold tracking-[0.5px] uppercase h-[19px]",
     defaultLabel: "SETTLED",
   },
   food: {
     container:
-      "bg-[#fef3c7] text-[#b45309] text-[11px] leading-[14px] font-medium h-[18px]",
+      "bg-category-food-bg text-category-food-text text-[11px] leading-[14px] font-medium h-[18px]",
     defaultLabel: "#Food",
   },
   rent: {
     container:
-      "bg-[#f3e8ff] text-[#6b21a8] text-[11px] leading-[14px] font-medium h-[18px]",
+      "bg-category-rent-bg text-category-rent-text text-[11px] leading-[14px] font-medium h-[18px]",
     defaultLabel: "#Rent",
   },
   transport: {
     container:
-      "bg-[#e0f2fe] text-[#0369a1] text-[11px] leading-[14px] font-medium h-[18px]",
+      "bg-category-transport-bg text-category-transport-text text-[11px] leading-[14px] font-medium h-[18px]",
     defaultLabel: "#Transport",
   },
   utilities: {
     container:
-      "bg-[#ccfbf1] text-[#0f766e] text-[11px] leading-[14px] font-medium h-[18px]",
+      "bg-category-utilities-bg text-category-utilities-text text-[11px] leading-[14px] font-medium h-[18px]",
     defaultLabel: "#Utilities",
   },
   entertainment: {
     container:
-      "bg-[#fce7f3] text-[#9d174d] text-[11px] leading-[14px] font-medium h-[18px]",
+      "bg-category-entertainment-bg text-category-entertainment-text text-[11px] leading-[14px] font-medium h-[18px]",
     defaultLabel: "#Entertainment",
   },
   other: {
     container:
-      "bg-[#f4f4f5] text-[#52525b] text-[11px] leading-[14px] font-medium h-[18px]",
+      "bg-status-neutral-bg text-text-form-label text-[11px] leading-[14px] font-medium h-[18px]",
     defaultLabel: "#Other",
   },
   payment: {
     container:
-      "bg-[#dcfce7] text-[#15803d] text-[11px] leading-[14px] font-medium h-[18px]",
+      "bg-status-settled-bg text-status-settled-text text-[11px] leading-[14px] font-medium h-[18px]",
     defaultLabel: "#Settled",
   },
 };

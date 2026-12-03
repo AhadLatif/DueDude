@@ -32,10 +32,10 @@ export function PrimaryButton({
       aria-busy={loading || undefined}
       className={cn(
         "inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-full px-6 text-[14px] leading-[20px] font-semibold transition-colors",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark",
         isDisabled
-          ? "cursor-not-allowed bg-[#e5e5ea] text-[#8e9192]"
-          : "cursor-pointer bg-[#111111] text-white shadow-[0px_4px_6px_-1px_rgba(0,0,0,0.1),0px_2px_4px_-2px_rgba(0,0,0,0.1)] hover:bg-[#1c1c1e] active:bg-black",
+          ? "cursor-not-allowed bg-action-disabled text-[#8e9192]"
+          : "cursor-pointer bg-background-dark text-white shadow-[0px_4px_6px_-1px_rgba(0,0,0,0.1),0px_2px_4px_-2px_rgba(0,0,0,0.1)] hover:bg-surface-dark-card active:bg-black",
         className,
       )}
       {...props}
@@ -52,7 +52,7 @@ export function PrimaryButton({
         <>
           <span
             aria-hidden="true"
-            className="size-1 rounded-full bg-[#737373]"
+            className="size-1 rounded-full bg-text-secondary"
           />
           <span className="tabular-nums">{amountLabel}</span>
         </>
@@ -78,12 +78,12 @@ export function DashboardActionButton({
 }: DashboardActionButtonProps) {
   const toneClasses =
     tone === "light"
-      ? "bg-white font-semibold text-[#09090b] shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-neutral-100"
+      ? "bg-white font-semibold text-background-deep shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-neutral-100"
       : tone === "solid-dark"
-        ? "bg-[#111111] font-semibold text-white shadow-[0_2px_6px_rgba(17,17,17,0.14)] hover:bg-[#1c1c1e]"
+        ? "bg-background-dark font-semibold text-white shadow-[0_2px_6px_rgba(17,17,17,0.14)] hover:bg-surface-dark-card"
         : tone === "outline"
-          ? "border border-[#e5e7eb] bg-white font-semibold text-[#171717] shadow-[0_1px_2px_rgba(17,17,17,0.04)] hover:bg-[#f3f4f6]"
-          : "border border-white/10 bg-[#1c1c1e] font-medium text-white hover:bg-[#27272a]";
+          ? "border border-border-navigation bg-white font-semibold text-text-primary shadow-[0_1px_2px_rgba(17,17,17,0.04)] hover:bg-surface-navigation"
+          : "border border-white/10 bg-surface-dark-card font-medium text-white hover:bg-border-dark";
 
   return (
     <button
@@ -119,9 +119,9 @@ export function CompactButton({
     <button
       type={type}
       className={cn(
-        "touch-target inline-flex h-6 cursor-pointer items-center justify-center rounded-full bg-black px-3.5 text-[12px] leading-[12px] font-semibold text-white transition-colors hover:bg-[#27272a]",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]",
-        "disabled:cursor-not-allowed disabled:bg-[#e5e5ea] disabled:text-[#8e9192]",
+        "touch-target inline-flex h-6 cursor-pointer items-center justify-center rounded-full bg-black px-3.5 text-[12px] leading-[12px] font-semibold text-white transition-colors hover:bg-border-dark",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark",
+        "disabled:cursor-not-allowed disabled:bg-action-disabled disabled:text-[#8e9192]",
         className,
       )}
       {...props}
@@ -166,7 +166,7 @@ export function IconButton({
         sizeClass,
         tone === "dark"
           ? "border border-white/10 bg-white/10 text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          : "bg-[#f3f4f6] text-[#171717] hover:bg-[#e5e7eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]",
+          : "bg-surface-navigation text-text-primary hover:bg-border-navigation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark",
         className,
       )}
       {...props}
@@ -192,8 +192,8 @@ export function FloatingActionButton({
       type={type}
       aria-label={label}
       className={cn(
-        "inline-flex size-12 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)] transition-transform hover:scale-[1.03] hover:bg-[#1c1c1e] active:scale-[0.98]",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]",
+        "inline-flex size-12 cursor-pointer items-center justify-center rounded-full bg-background-dark text-white shadow-[0px_10px_15px_-3px_rgba(0,0,0,0.1),0px_4px_6px_-4px_rgba(0,0,0,0.1)] transition-transform hover:scale-[1.03] hover:bg-surface-dark-card active:scale-[0.98]",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark",
         className,
       )}
       {...props}

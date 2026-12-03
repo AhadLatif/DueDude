@@ -3,11 +3,16 @@
 import {
   createContext,
   type ReactNode,
+  Suspense,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
 } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import toastLib, { Toaster } from "react-hot-toast";
+import { getRouteToast } from "@/lib/toast-events";
 
 export type ToastVariant =
   | "success"
@@ -39,6 +44,48 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 const DEFAULT_DURATION_MS = 3200;
 
+function RouteToastObserver({
+  onNotice,
+}: {
+  onNotice: (input: ToastInput) => string;
+}) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const lastHandledRef = useRef<string | null>(null);
+
+  const notice = searchParams.get("notice");
+
+  useEffect(() => {
+    if (!notice) {
+      lastHandledRef.current = null;
+      return;
+    }
+
+    const spec = getRouteToast(notice);
+    if (!spec) return;
+
+    const visitKey = `${pathname}:${notice}`;
+    if (lastHandledRef.current !== visitKey) {
+      lastHandledRef.current = visitKey;
+      onNotice(spec);
+    }
+
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("notice")) {
+        url.searchParams.delete("notice");
+        window.history.replaceState(
+          null,
+          "",
+          `${url.pathname}${url.search}${url.hash}`,
+        );
+      }
+    }
+  }, [notice, pathname, onNotice]);
+
+  return null;
+}
+
 export function useToast(): ToastContextValue {
   const ctx = useContext(ToastContext);
   if (!ctx) {
@@ -47,6 +94,37 @@ export function useToast(): ToastContextValue {
   return ctx;
 }
 
+/**
+ * Fires a toast cleanly when a Server Action `useActionState` transitions to `"error"` or `"success"`.
+ */
+export function useActionToast(
+  state: { readonly status: string; readonly message?: string },
+  errorTitle: string,
+  onSuccess?: () => void,
+) {
+  const { toast } = useToast();
+  const lastStateRef = useRef(state);
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
+
+  useEffect(() => {
+    if (lastStateRef.current === state) return;
+    lastStateRef.current = state;
+
+    if (state.status === "error" && state.message) {
+      toast.error(errorTitle, state.message);
+    } else if (state.status === "info" && state.message) {
+      toast.info(state.message);
+      onSuccessRef.current?.();
+    } else if (state.status === "success") {
+      toast.success(state.message ?? "Saved");
+      onSuccessRef.current?.();
+    }
+  }, [state, errorTitle, toast]);
+}
+
+// Wraps the app in a top-center `react-hot-toast` container and watches `?notice=` query
+// params so server redirects (login, email verification, group leave/delete) can trigger a toast.
 export function ToastProvider({ children }: { children: ReactNode }) {
   const dismissToast = useCallback((id: string) => {
     toastLib.dismiss(id);
@@ -107,38 +185,49 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={contextValue}>
+      <Suspense fallback={null}>
+        <RouteToastObserver onNotice={showToast} />
+      </Suspense>
       {children}
       <Toaster
         position="top-center"
+        containerStyle={{
+          top: "max(0.75rem, env(safe-area-inset-top))",
+          left: "12px",
+          right: "12px",
+        }}
         toastOptions={{
           duration: DEFAULT_DURATION_MS,
           style: {
-            background: "#111111",
-            color: "#ffffff",
-            borderRadius: "9999px",
+            background: "var(--color-background-dark)",
+            color: "var(--color-background-sheet)",
+            borderRadius: "var(--radius-pill)",
             boxShadow: "none",
             fontSize: "13px",
+            lineHeight: "1.35",
             fontWeight: 600,
-            padding: "10px 16px",
+            padding: "10px 14px",
+            maxWidth: "min(92vw, 420px)",
+            wordBreak: "break-word",
           },
           success: {
             style: {
-              background: "#22c55e",
-              color: "#ffffff",
+              background: "var(--color-status-settled-text)",
+              color: "var(--color-background-sheet)",
             },
             iconTheme: {
-              primary: "#ffffff",
-              secondary: "#22c55e",
+              primary: "var(--color-background-sheet)",
+              secondary: "var(--color-status-settled-text)",
             },
           },
           error: {
             style: {
-              background: "#ef4444",
-              color: "#ffffff",
+              background: "var(--color-status-owes-text)",
+              color: "var(--color-background-sheet)",
             },
             iconTheme: {
-              primary: "#ffffff",
-              secondary: "#ef4444",
+              primary: "var(--color-background-sheet)",
+              secondary: "var(--color-status-owes-text)",
             },
           },
         }}

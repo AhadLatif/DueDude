@@ -28,6 +28,8 @@ export interface SelectFieldProps {
   active?: boolean;
   /** Aligns the dropdown menu to the right edge on narrow screens (prevents right-edge overflow). */
   menuAlign?: "left" | "right";
+  /** Hides the circular leading initial badge on non-person fields (e.g. Date, Category). */
+  hideInitial?: boolean;
   containerClassName?: string;
 }
 
@@ -44,6 +46,7 @@ export function SelectField({
   variant = "field",
   active = false,
   menuAlign = "left",
+  hideInitial = false,
   containerClassName,
 }: SelectFieldProps) {
   const generatedId = useId();
@@ -57,7 +60,7 @@ export function SelectField({
 
   const selectedOption = options.find((opt) => opt.value === value) ?? options[0];
   const avatarInitial =
-    variant === "field"
+    variant === "field" && !hideInitial
       ? (selectedOption?.initial ??
         selectedOption?.label.trim().charAt(0).toUpperCase())
       : undefined;
@@ -170,7 +173,7 @@ export function SelectField({
         className={
           isPill
             ? "visually-hidden"
-            : "pl-1.5 text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-[#737373] uppercase"
+            : "pl-1.5 text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase"
         }
       >
         {label}
@@ -198,21 +201,21 @@ export function SelectField({
         onKeyDown={handleTriggerKeyDown}
         className={cn(
           "flex w-full cursor-pointer items-center justify-between gap-2 transition-colors",
-          "focus-visible:ring-2 focus-visible:ring-[#111111]/25 focus-visible:outline-none",
+          "focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none",
           isPill
             ? cn(
                 "h-9 rounded-full border px-3 text-[12px] font-medium",
                 active
-                  ? "border-[#111111] bg-[#111111] text-white"
+                  ? "border-background-dark bg-background-dark text-white"
                   : isOpen
-                    ? "border-[#111111] bg-white text-[#171717]"
-                    : "border-[#e5e7eb] bg-[#f3f4f6] text-[#171717] hover:bg-[#eceef1]",
+                    ? "border-background-dark bg-white text-text-primary"
+                    : "border-border-navigation bg-surface-navigation text-text-primary hover:bg-[#eceef1]",
               )
             : cn(
-                "min-h-[48px] rounded-[16px] border px-3 text-left text-[14px] leading-[20px] font-medium text-[#171717]",
+                "min-h-[48px] rounded-[16px] border px-3 text-left text-[14px] leading-[20px] font-medium text-text-primary",
                 isOpen
-                  ? "border-[#111111] bg-white"
-                  : "border-transparent bg-[#f3f4f6] hover:bg-[#eceef1]",
+                  ? "border-background-dark bg-white"
+                  : "border-transparent bg-surface-navigation hover:bg-[#eceef1]",
               ),
         )}
       >
@@ -220,7 +223,7 @@ export function SelectField({
           {avatarInitial ? (
             <span
               aria-hidden="true"
-              className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[#111111] text-[11px] font-bold text-white"
+              className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-background-dark text-[11px] font-bold text-white"
             >
               {avatarInitial}
             </span>
@@ -233,7 +236,7 @@ export function SelectField({
           className={cn(
             "shrink-0 transition-transform duration-150",
             isPill ? "size-3.5" : "size-4",
-            active ? "text-white/80" : "text-[#737373]",
+            active ? "text-white/80" : "text-text-secondary",
             isOpen ? "rotate-180" : "",
           )}
         />
@@ -247,7 +250,7 @@ export function SelectField({
           tabIndex={-1}
           onKeyDown={handleListKeyDown}
           className={cn(
-            "absolute top-[calc(100%+6px)] z-40 max-h-56 overflow-y-auto overscroll-contain rounded-[16px] border border-[#e5e7eb]/90 bg-white p-1.5 shadow-[0_4px_16px_-2px_rgba(17,17,17,0.08),0_12px_28px_-4px_rgba(17,17,17,0.06)]",
+            "absolute top-[calc(100%+6px)] z-40 max-h-56 overflow-y-auto overscroll-contain rounded-[16px] border border-border-navigation/90 bg-white p-1.5 shadow-[0_4px_16px_-2px_rgba(17,17,17,0.08),0_12px_28px_-4px_rgba(17,17,17,0.06)]",
             menuAlign === "right" ? "right-0 lg:right-auto lg:left-0" : "left-0",
             isPill ? "w-full min-w-[176px]" : "w-full",
           )}
@@ -266,18 +269,18 @@ export function SelectField({
                     triggerRef.current?.focus();
                   }}
                   className={cn(
-                    "flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left transition-colors focus-visible:bg-[#f3f4f6] focus-visible:outline-none",
+                    "flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left transition-colors focus-visible:bg-surface-navigation focus-visible:outline-none",
                     isPill ? "text-[12px]" : "text-[13px]",
                     isSelected
-                      ? "bg-[#f3f4f6] font-semibold text-[#111111]"
-                      : "font-medium text-[#52525b] hover:bg-[#f4f3f8] hover:text-[#111111]",
+                      ? "bg-surface-navigation font-semibold text-background-dark"
+                      : "font-medium text-text-form-label hover:bg-surface-form hover:text-background-dark",
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     {variant === "field" && opt.initial ? (
                       <span
                         aria-hidden="true"
-                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#111111] text-[10px] font-bold text-white"
+                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-background-dark text-[10px] font-bold text-white"
                       >
                         {opt.initial}
                       </span>
@@ -288,7 +291,7 @@ export function SelectField({
                   {isSelected ? (
                     <Check
                       aria-hidden="true"
-                      className="size-3.5 shrink-0 text-[#111111]"
+                      className="size-3.5 shrink-0 text-background-dark"
                       strokeWidth={2.5}
                     />
                   ) : null}

@@ -1,12 +1,14 @@
 @import "tailwindcss";
 
 /* Design tokens shared across mobile sheets, desktop workspace views, and UI primitives. */
-:root {
+@theme {
   /* Core Surfaces & Backgrounds */
   --color-background-dark: #111111;
+  --color-background-deep: #09090b;
   --color-background-sheet: #ffffff;
   --color-background-form-dark: #121317;
   --color-surface-navigation: #f3f4f6;
+  --color-surface-subtle: #f9fafb;
   --color-surface-avatar: #f5f5f5;
   --color-surface-form: #f4f3f8;
   --color-surface-dark-card: #1c1c1e;
@@ -24,6 +26,8 @@
   /* Borders & Actions */
   --color-border-navigation: #e5e7eb;
   --color-border-subtle: #e5e5e5;
+  --color-border-muted: #d4d4d8;
+  --color-border-dark: #27272a;
   --color-action-disabled: #e5e5ea;
   --color-neutral-09: rgba(255, 255, 255, 0.1);
   --color-neutral-21: rgba(255, 255, 255, 0.05);
@@ -36,11 +40,14 @@
   --color-status-owed-bg: #d1fae5;
   --color-status-owed-text: #065f46;
   --color-status-owes-bg: #ffe4e6;
+  --color-status-owes-border: #fecdd3;
   --color-status-owes-text: #be123c;
   --color-status-settled-bg: #dcfce7;
+  --color-status-settled-border: #bbf7d0;
   --color-status-settled-text: #15803d;
   --color-status-neutral-bg: #f4f4f5;
   --color-status-warning-bg: #fffbeb;
+  --color-status-warning-border: #fde68a;
   --color-status-warning-text: #92400e;
   --color-status-validation-error: #ba1a1a;
 
@@ -76,6 +83,8 @@
   --font-sans:
     var(--font-inter), ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-brand:
+    var(--font-brand), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
@@ -122,8 +131,7 @@ dialog.sheet-dialog {
 
 dialog.sheet-dialog::backdrop {
   background-color: rgba(17, 17, 17, 0);
-  backdrop-filter: blur(0px);
-  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-property: background-color, display, overlay;
   transition-duration: 0.24s;
   transition-timing-function: ease-out;
   transition-behavior: allow-discrete;
@@ -141,13 +149,11 @@ dialog.sheet-dialog[open]:where(:not([data-closing])) {
 
 dialog.sheet-dialog[open]:where(:not([data-closing]))::backdrop {
   background-color: rgba(17, 17, 17, 0.65);
-  backdrop-filter: blur(4px);
 }
 
 @starting-style {
   dialog.sheet-dialog[open]:where(:not([data-closing]))::backdrop {
     background-color: rgba(17, 17, 17, 0);
-    backdrop-filter: blur(0px);
   }
 }
 
@@ -190,16 +196,19 @@ dialog.sheet-dialog[open]:where(:not([data-closing]))::backdrop {
   }
 }
 
-/* Expands compact icon buttons to a 44x44px hit area on touch screens without changing visual size. */
-@media (pointer: coarse) {
-  .touch-target {
-    position: relative;
-  }
+/* Expands compact icon buttons to a 44x44px hit area on touch screens without changing visual size.
+ * Layered in `components` so `@layer utilities` (`absolute`, `fixed`, etc.) takes precedence cleanly. */
+@layer components {
+  @media (pointer: coarse) {
+    .touch-target {
+      position: relative;
+    }
 
-  .touch-target::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
+    .touch-target::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+    }
   }
 }
 
@@ -227,7 +236,7 @@ dialog.sheet-dialog[open]:where(:not([data-closing]))::backdrop {
       inset: auto;
       margin: 6px 0 0 0;
       position-area: block-end span-inline-end;
-      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+      position-try-fallbacks: flip-inline;
     }
   }
 }
@@ -266,6 +275,212 @@ dialog.sheet-dialog[open]:where(:not([data-closing]))::backdrop {
   }
   100% {
     transform: translateX(220%);
+  }
+}
+
+@keyframes duedude-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Crisp shimmer skeletons for cold route loads and targeted financial amount strips. */
+.duedude-skeleton {
+  position: relative;
+  overflow: hidden;
+}
+
+.duedude-skeleton-light {
+  background-color: #e4e6eb;
+}
+
+.duedude-skeleton-dark {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duedude-skeleton-light {
+    background-image: linear-gradient(
+      90deg,
+      #e4e6eb 0%,
+      #f4f5f7 50%,
+      #e4e6eb 100%
+    );
+    background-size: 200% 100%;
+    animation: duedude-shimmer 1.35s ease-in-out infinite;
+  }
+
+  .duedude-skeleton-dark {
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.2) 50%,
+      rgba(255, 255, 255, 0.09) 100%
+    );
+    background-size: 200% 100%;
+    animation: duedude-shimmer 1.35s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duedude-skeleton {
+    animation: pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}
+
+/* Hidden scrollbar on horizontal pill strips. */
+.duedude-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.duedude-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Hide browser-native clear button on search inputs where we render a custom accessible Clear button. */
+input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-results-button,
+input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Anchors the sidebar account popover above its footer button on desktop with viewport flip fallbacks. */
+[popover].duedude-account-popover {
+  margin: auto;
+}
+
+@supports (position-area: block-start) {
+  [popover].duedude-account-popover {
+    inset: auto;
+    margin: 0 0 8px 0;
+    position-area: block-start span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [popover].duedude-account-popover {
+    opacity: 0;
+    transition: opacity, transform, display, overlay;
+    transition-duration: 0.14s;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
+  }
+
+  [popover].duedude-account-popover:popover-open {
+    opacity: 1;
+    transition-duration: 0.12s;
+  }
+
+  @starting-style {
+    [popover].duedude-account-popover:popover-open {
+      opacity: 0;
+    }
+  }
+}
+
+/* Two-level desktop sidebar: non-reflowing width slot + slide-over panel layers. */
+.duedude-sb-slot {
+  --duedude-sb-panel-w: 228px;
+  width: var(--duedude-sb-panel-w);
+  overflow: hidden;
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.duedude-sb-slot[data-collapsed="true"] {
+  width: 0px;
+}
+
+.duedude-sb-panel-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--color-background-dark);
+}
+
+.duedude-sb-panel-inner {
+  width: var(--duedude-sb-panel-w);
+  height: 100%;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 150ms ease 40ms,
+    visibility 0s linear 0s;
+}
+
+.duedude-sb-panel-inner-collapsed {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 130ms ease,
+    visibility 0s linear 130ms;
+}
+
+@keyframes duedude-sb-slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.duedude-sb-slide-in {
+  animation: duedude-sb-slide-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes duedude-panel-enter {
+  from {
+    opacity: 0.45;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.duedude-panel-enter {
+  animation: duedude-panel-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Smooth CSS grid-track collapse/expand (e.g. Sign Up Full Name row without layout snap). */
+.duedude-field-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
+}
+
+.duedude-field-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.duedude-field-collapse > div {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duedude-sb-slot,
+  .duedude-sb-panel-inner,
+  .duedude-sb-panel-inner-collapsed,
+  .duedude-field-collapse {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .duedude-sb-slide-in,
+  .duedude-panel-enter {
+    animation-duration: 0.01ms !important;
   }
 }
 
