@@ -35,22 +35,24 @@ const INITIAL_AUTH_STATE: AuthFormState = { status: "idle" };
 export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
   const { toast } = useToast();
   const [activeMode, setActiveMode] = useState<"login" | "signup">(mode);
-  const [submittedMode, setSubmittedMode] = useState<"login" | "signup" | null>(
-    null,
-  );
 
   useEffect(() => {
     setActiveMode(mode);
-    setSubmittedMode(null);
   }, [mode]);
 
-  const isSignup = activeMode === "signup";
-  const serverAction = isSignup ? signupAction : loginAction;
-
-  const [state, formAction, isPending] = useActionState(
-    serverAction,
+  const [loginState, loginFormAction, isLoginPending] = useActionState(
+    loginAction,
     INITIAL_AUTH_STATE,
   );
+  const [signupState, signupFormAction, isSignupPending] = useActionState(
+    signupAction,
+    INITIAL_AUTH_STATE,
+  );
+
+  const isSignup = activeMode === "signup";
+  const state = isSignup ? signupState : loginState;
+  const formAction = isSignup ? signupFormAction : loginFormAction;
+  const isPending = isSignup ? isSignupPending : isLoginPending;
 
   // Clear any previous account's in-memory sidebar snapshot & prefetch queue when reaching `/login` or `/signup`.
   useEffect(() => {
@@ -81,7 +83,7 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
   }, [state, initialError, isSignup, toast]);
 
   const rawError =
-    state.status === "error" && submittedMode === activeMode
+    state.status === "error"
       ? state.message
       : activeMode === mode
         ? initialError
@@ -149,7 +151,6 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
           <form
             id="auth-form"
             action={formAction}
-            onSubmit={() => setSubmittedMode(activeMode)}
             aria-label={isSignup ? "Create DueDude account" : "Log in to DueDude"}
             className="flex flex-col gap-4 pt-1"
           >

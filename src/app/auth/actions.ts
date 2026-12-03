@@ -46,6 +46,19 @@ const updatePasswordSchema = z
     message: "Passwords do not match.",
   });
 
+function readFormString(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}
+
+function readOptionalFormString(
+  formData: FormData,
+  key: string,
+): string | undefined {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : undefined;
+}
+
 function isRateLimitError(error: { status?: number; message?: string }): boolean {
   if (error.status === 429) return true;
   const msg = error.message?.toLowerCase() ?? "";
@@ -59,9 +72,9 @@ export async function loginAction(
   formData: FormData,
 ): Promise<AuthFormState> {
   const parsed = loginSchema.safeParse({
-    email: formData.get("email"),
-    password: formData.get("password"),
-    next: formData.get("next") ?? undefined,
+    email: readFormString(formData, "email"),
+    password: readFormString(formData, "password"),
+    next: readOptionalFormString(formData, "next"),
   });
 
   if (!parsed.success) {
@@ -124,10 +137,10 @@ export async function signupAction(
   formData: FormData,
 ): Promise<AuthFormState> {
   const parsed = signupSchema.safeParse({
-    fullName: formData.get("fullName"),
-    email: formData.get("email"),
-    password: formData.get("password"),
-    next: formData.get("next") ?? undefined,
+    fullName: readFormString(formData, "fullName"),
+    email: readFormString(formData, "email"),
+    password: readFormString(formData, "password"),
+    next: readOptionalFormString(formData, "next"),
   });
 
   if (!parsed.success) {
@@ -213,7 +226,7 @@ export async function requestPasswordResetAction(
   formData: FormData,
 ): Promise<AuthFormState> {
   const parsed = forgotPasswordSchema.safeParse({
-    email: formData.get("email"),
+    email: readFormString(formData, "email"),
   });
 
   if (!parsed.success) {
@@ -281,8 +294,8 @@ export async function updatePasswordAction(
   }
 
   const parsed = updatePasswordSchema.safeParse({
-    password: formData.get("password"),
-    confirmPassword: formData.get("confirmPassword"),
+    password: readFormString(formData, "password"),
+    confirmPassword: readFormString(formData, "confirmPassword"),
   });
 
   if (!parsed.success) {
