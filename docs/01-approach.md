@@ -7,7 +7,7 @@ When students or colleagues share day-to-day expenses, tracking everything in a 
 
 This app is built around three common situations we see regularly in university and daily life:
 1. **Hostel / Flat Roommates (e.g., "Hostel Room 12"):** Four roommates sharing monthly utility bills, Wi-Fi, drinking water cans, and late-night grocery runs. Expenses happen all month, different people pay each time, and roommates usually settle up when pocket money or salaries arrive at the start of the month. They need category and date filters to check where money went and a clear running balance.
-2. **Friends on a Trip (For example "Murree Weekend Trip"):** One friend pays PKR 18,000 upfront for the hotel, another pays PKR 6,500 for fuel and tolls, and someone else covers dinner. Not everyone joins every activity (for example, two people skip chairlift tickets), so some expenses apply only to a subset of the group. At the end of the trip, everyone wants the shortest list of bank/Raast transfers so they can clear all dues in minutes.
+2. **Friends on a Trip (e.g., "Murree Weekend Trip"):** One friend pays PKR 18,000 upfront for the hotel, another pays PKR 6,500 for fuel and tolls, and someone else covers dinner. Not everyone joins every activity (for example, two people skip chairlift tickets), so some expenses apply only to a subset of the group. At the end of the trip, everyone wants the shortest list of bank/Raast transfers so they can clear all dues in minutes.
 3. **University / Office Lunch Groups:** Friends ordering food together where items have different prices (one person orders a PKR 1,200 meal while another gets a PKR 450 roll). Equal splitting would be unfair here, so custom exact-amount splits are necessary.
 
 ### Product Model Decision: Choosing How Groups and Accounts Work
@@ -46,7 +46,7 @@ Every tool chosen below runs on its free tier. Instead of picking defaults blind
 * **Option A: Separate React (Vite) Frontend + Express REST API on Render**
   * *Why I rejected it:* Splitting frontend and backend means managing two deployments, cross-origin cookies/CORS, and duplicated validation logic. Worse, Render's free web service spins down after 15 minutes of inactivity, causing a 30–50 second freeze on the first request when someone opens the live link. Render's free Postgres also deletes itself after 30 days.
 
-* **Option B: (Chosen): Full-Stack Next.js (App Router, TypeScript, Tailwind CSS) Deployed on Vercel**
+* **Option B (Chosen): Full-Stack Next.js (App Router, TypeScript, Tailwind CSS) Deployed on Vercel**
   * *Why I picked it:* Keeping the React UI and backend API routes/server actions in one Next.js repo lets both sides share the exact same TypeScript types and `Zod` validation schemas. Vercel's free hobby tier deploys straight from GitHub, and serverless functions have a short cold start (usually well under a second) instead of a container that has to boot for nearly a minute. Tailwind CSS keeps mobile-first styling (designing for a 375px phone screen first) quick and consistent.
 
 ### 2. Database and Query Layer
