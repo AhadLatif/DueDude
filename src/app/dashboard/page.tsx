@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { ArrowDown, ArrowUp, Users } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Users } from "lucide-react";
 import { cookies } from "next/headers";
 import { DashboardGroupGrid } from "@/components/dashboard/DashboardGroupGrid";
 import { DashboardMobileDock } from "@/components/dashboard/DashboardMobileDock";
@@ -63,20 +63,6 @@ export default async function DashboardPage() {
       userDisplayName={displayName}
       userEmail={email}
       sidebarGroups={overview.groups}
-      groupsPanelFooter={
-        <div className="flex flex-col gap-2">
-          <DashboardActionTrigger
-            action="new-group"
-            tone="light"
-            className="h-9 w-full justify-center text-[12.5px]"
-          />
-          <DashboardActionTrigger
-            action="join-link"
-            tone="dark"
-            className="h-9 w-full justify-center text-[12px]"
-          />
-        </div>
-      }
     />
   );
 
@@ -84,9 +70,11 @@ export default async function DashboardPage() {
     <div className="mx-auto w-full max-w-[760px] px-5 pt-6 pb-6 md:px-8 md:pt-8 md:pb-7">
       <div className="flex items-center justify-between gap-3">
         <BrandLockup variant="compact" />
-        <span className="truncate text-[12px] font-medium text-text-on-dark-muted">
-          {displayName}
-        </span>
+        <DashboardActionTrigger
+          action="join-link"
+          tone="dark"
+          className="h-8 shrink-0 px-3 text-[12px]"
+        />
       </div>
 
       <div className="mt-6 text-center">
@@ -104,7 +92,7 @@ export default async function DashboardPage() {
             aria-hidden="true"
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[#f43f5e] text-white"
           >
-            <ArrowDown className="size-4" strokeWidth={2.5} />
+            <ArrowUpRight className="size-4" strokeWidth={2.5} />
           </span>
           <div className="min-w-0">
             <p className="text-[11px] leading-[15px] font-medium text-text-on-dark-muted">
@@ -121,7 +109,7 @@ export default async function DashboardPage() {
             aria-hidden="true"
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-status-active text-white"
           >
-            <ArrowUp className="size-4" strokeWidth={2.5} />
+            <ArrowDownLeft className="size-4" strokeWidth={2.5} />
           </span>
           <div className="min-w-0">
             <p className="text-[11px] leading-[15px] font-medium text-text-on-dark-muted">
@@ -132,11 +120,6 @@ export default async function DashboardPage() {
             </p>
           </div>
         </div>
-      </div>
-
-      <div className="mt-4 hidden items-center justify-center gap-3 md:flex lg:hidden">
-        <DashboardActionTrigger action="new-group" tone="light" />
-        <DashboardActionTrigger action="join-link" tone="dark" />
       </div>
     </div>
   );
@@ -205,7 +188,7 @@ export default async function DashboardPage() {
                   aria-hidden="true"
                   className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#f43f5e] text-white"
                 >
-                  <ArrowDown className="size-4" strokeWidth={2.5} />
+                  <ArrowUpRight className="size-4" strokeWidth={2.5} />
                 </span>
               </div>
               <div>
@@ -228,7 +211,7 @@ export default async function DashboardPage() {
                   aria-hidden="true"
                   className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-status-active text-white"
                 >
-                  <ArrowUp className="size-4" strokeWidth={2.5} />
+                  <ArrowDownLeft className="size-4" strokeWidth={2.5} />
                 </span>
               </div>
               <div>
@@ -271,18 +254,6 @@ export default async function DashboardPage() {
                 Create a group for your hostel room, trip, or lunch crew, or
                 open a shareable invite link to join an existing ledger.
               </p>
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                <DashboardActionTrigger
-                  action="new-group"
-                  tone="solid-dark"
-                  className="h-10 px-5 text-[13px]"
-                />
-                <DashboardActionTrigger
-                  action="join-link"
-                  tone="outline"
-                  className="h-10 px-4 text-[13px]"
-                />
-              </div>
             </div>
             </>
           ) : (
