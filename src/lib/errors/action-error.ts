@@ -155,8 +155,17 @@ function logUnexpectedActionError(
 ): void {
   if (classified.category === "internal" || classified.category === "timeout") {
     console.error(
-      `[DueDude:${context ?? "action"}] ${classified.category}:`,
-      err instanceof Error ? err.message : err,
+      JSON.stringify({
+        source: "duedude.action",
+        level: "error",
+        timestamp: new Date().toISOString(),
+        context: context ?? "action",
+        category: classified.category,
+        code: classified.code,
+        errorCode: extractErrorCode(err),
+        name: err instanceof Error ? err.name : undefined,
+        message: err instanceof Error ? err.message : String(err),
+      }),
     );
   }
 }

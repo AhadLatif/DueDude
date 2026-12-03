@@ -11,6 +11,27 @@ import {
 
 export const uuidSchema = z.uuid("Invalid identifier format.");
 
+export const emailInputSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email("Enter a valid email address."));
+
+export const fullNameSchema = z
+  .string()
+  .transform(sanitizeSingleLineText)
+  .pipe(
+    z
+      .string()
+      .min(2, "Enter a full name (at least 2 characters).")
+      .max(80, "Full name must be 80 characters or fewer."),
+  );
+
+export const newPasswordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters.")
+  .max(128, "Password must be 128 characters or fewer.");
+
 // Normalize Unicode (NFKC) and strip control characters, zero-width spaces, and bidirectional
 // text overrides so someone can't spoof another member's display name or break layout with invisible chars.
 const UNSAFE_UNICODE_SINGLE_LINE_REGEX =
@@ -232,6 +253,14 @@ export function validateSettlementForGroup(
     note: parsed.note,
   };
 }
+
+export const GROUP_PIN_OPERATIONS = ["toggle", "up", "down"] as const;
+export type GroupPinOperation = (typeof GROUP_PIN_OPERATIONS)[number];
+
+export const groupPinInputSchema = z.object({
+  groupId: uuidSchema,
+  operation: z.enum(GROUP_PIN_OPERATIONS),
+});
 
 export const historyFilterSchema = z
   .object({

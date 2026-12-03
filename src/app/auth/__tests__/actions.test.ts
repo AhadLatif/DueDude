@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AuthGuardError } from "@/lib/auth/errors";
+
 const signInWithPasswordMock = vi.fn();
 const signUpMock = vi.fn();
+const resetPasswordForEmailMock = vi.fn();
+const updateUserMock = vi.fn();
+const requireAuthMock = vi.fn();
 const ensureUserProfileMock = vi.fn();
 const redirectMock = vi.fn((url: string) => {
   throw new Error(`NEXT_REDIRECT:${url}`);
@@ -15,11 +20,18 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => redirectMock(url),
 }));
 
+vi.mock("@/lib/auth", () => ({
+  AuthGuardError,
+  requireAuth: () => requireAuthMock(),
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: vi.fn(async () => ({
     auth: {
       signInWithPassword: signInWithPasswordMock,
       signUp: signUpMock,
+      resetPasswordForEmail: resetPasswordForEmailMock,
+      updateUser: updateUserMock,
     },
   })),
 }));
@@ -34,6 +46,9 @@ describe("Auth Server Actions security & enumeration guards (Audit A7 & §2.1)",
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://duedude.vercel.app");
     signInWithPasswordMock.mockReset();
     signUpMock.mockReset();
+    resetPasswordForEmailMock.mockReset();
+    updateUserMock.mockReset();
+    requireAuthMock.mockReset();
     ensureUserProfileMock.mockReset();
     redirectMock.mockClear();
   });
@@ -96,7 +111,7 @@ describe("Auth Server Actions security & enumeration guards (Audit A7 & §2.1)",
     form.set("password", "strong-password-123");
 
     await expect(signupAction({ status: "idle" }, form)).rejects.toThrow(
-      "NEXT_REDIRECT:/dashboard",
+      "NEXT_REDIRECT:/dashboard?notice=signed_up",
     );
     expect(ensureUserProfileMock).toHaveBeenCalledTimes(1);
   });
@@ -139,6 +154,65 @@ describe("Auth Server Actions security & enumeration guards (Audit A7 & §2.1)",
       message: "Could not complete sign-in right now. Please try again.",
     });
     errSpy.mockRestore();
+  });
+
+  it("requestPasswordResetAction returns a neutral check_email message and points redirectTo at /auth/callback?next=/reset-password", async () => {
+    const { requestPasswordResetAction } = await import("../actions");
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    resetPasswordForEmailMock.mockResolvedValueOnce({
+      error: { status: 400, message: "User not found" },
+    });
+
+    const form = new FormData();
+    form.set("email", "Unknown@Example.com");
+
+    const res = await requestPasswordResetAction({ status: "idle" }, form);
+    expect(res.status).toBe("check_email");
+    expect(res.message).toMatch(/if an account exists/i);
+    expect(resetPasswordForEmailMock).toHaveBeenCalledWith(
+      "unknown@example.com",
+      {
+        redirectTo:
+          "https://duedude.vercel.app/auth/callback?next=%2Freset-password",
+      },
+    );
+    errSpy.mockRestore();
+  });
+
+  it("updatePasswordAction checks requireAuth(), enforces matching passwords, and redirects on success", async () => {
+    const { updatePasswordAction } = await import("../actions");
+
+    requireAuthMock.mockResolvedValue({
+      id: "11111111-1111-4111-8111-111111111111",
+      email: "ali@example.com",
+    });
+
+    const mismatchForm = new FormData();
+    mismatchForm.set("password", "new-strong-password-1");
+    mismatchForm.set("confirmPassword", "different-password-2");
+
+    const mismatchRes = await updatePasswordAction(
+      { status: "idle" },
+      mismatchForm,
+    );
+    expect(mismatchRes).toEqual({
+      status: "error",
+      message: "Passwords do not match.",
+    });
+    expect(updateUserMock).not.toHaveBeenCalled();
+
+    updateUserMock.mockResolvedValueOnce({ error: null });
+    const validForm = new FormData();
+    validForm.set("password", "new-strong-password-1");
+    validForm.set("confirmPassword", "new-strong-password-1");
+
+    await expect(
+      updatePasswordAction({ status: "idle" }, validForm),
+    ).rejects.toThrow("NEXT_REDIRECT:/dashboard?notice=password_updated");
+    expect(updateUserMock).toHaveBeenCalledWith({
+      password: "new-strong-password-1",
+    });
   });
 });
 

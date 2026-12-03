@@ -41,8 +41,12 @@ export async function ensureUserProfile(seed: UserProfileSeed): Promise<void> {
     })
     .onConflictDoUpdate({
       target: users.id,
-      set: { email: normalizedEmail },
-      setWhere: sql`${users.email} <> ${normalizedEmail}`,
+      set: {
+        email: normalizedEmail,
+        isGuest: false,
+        deletedAt: null,
+      },
+      setWhere: sql`${users.email} IS DISTINCT FROM ${normalizedEmail} OR ${users.isGuest} = true OR ${users.deletedAt} IS NOT NULL`,
     });
 }
 

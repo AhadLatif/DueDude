@@ -3,7 +3,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/auth/safe-next";
 import { getSupabasePublicEnv } from "./env";
 
-const PROTECTED_PREFIXES = ["/dashboard", "/groups"] as const;
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/groups",
+  "/profile",
+  "/reset-password",
+] as const;
 const AUTH_ROUTES = ["/login", "/signup"] as const;
 
 function matchesPrefix(pathname: string, prefixes: readonly string[]): boolean {
@@ -13,10 +18,11 @@ function matchesPrefix(pathname: string, prefixes: readonly string[]): boolean {
 }
 
 /**
- * Keeps Supabase auth cookies refreshed and gates `/dashboard`, `/groups`, `/login`, and `/signup`
- * on matched requests. Verifies the JWT via `getClaims()` on every request (without header shortcuts
- * that could skip token rotation on client navigations), and only redirects `GET`/`HEAD` page loads
- * so Server Action `POST` requests aren't turned into broken 307 redirects.
+ * Keeps Supabase auth cookies refreshed and gates protected routes (`/dashboard`, `/groups`,
+ * `/profile`, `/reset-password`) plus `/login` and `/signup`. Verifies the JWT via `getClaims()`
+ * on every request (without header shortcuts that could skip token rotation on client navigations),
+ * and only redirects `GET`/`HEAD` page loads so Server Action `POST` requests aren't turned into
+ * broken 307 redirects.
  */
 export async function updateSupabaseSession(request: NextRequest) {
   let response = NextResponse.next({ request });

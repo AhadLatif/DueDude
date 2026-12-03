@@ -79,6 +79,19 @@ describe("classifyActionError & formatActionError", () => {
     const msg = formatActionError(pgTimeout, "Generic failure", "test");
     expect(msg).toMatch(/took too long/i);
     expect(msg).not.toContain("select * from");
+    expect(spy).toHaveBeenCalledTimes(1);
+    const loggedPayload = JSON.parse(String(spy.mock.calls[0]?.[0])) as Record<
+      string,
+      unknown
+    >;
+    expect(loggedPayload).toMatchObject({
+      source: "duedude.action",
+      level: "error",
+      context: "test",
+      category: "timeout",
+      code: "TIMEOUT",
+      errorCode: "57014",
+    });
     spy.mockRestore();
   });
 

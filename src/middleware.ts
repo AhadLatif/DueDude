@@ -11,7 +11,7 @@ export const config = {
      * Run session refresh on all app routes while skipping Next.js static assets,
      * image optimization, and the CRON_SECRET-protected keep-alive API route.
      */
-    "/((?!_next/static|_next/image|favicon.ico|api/cron/.*|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/cron/.*|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest)$).*)",
   ],
 };
 

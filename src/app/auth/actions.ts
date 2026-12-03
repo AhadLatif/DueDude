@@ -1,23 +1,23 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { AuthGuardError, requireAuth } from "@/lib/auth";
+import { resolveAuthCallbackUrl } from "@/lib/auth/callback-url";
 import { ensureUserProfile } from "@/lib/auth/profile";
 import { safeNextPath } from "@/lib/auth/safe-next";
-import { getAppBaseUrl } from "@/lib/supabase/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { sanitizeSingleLineText } from "@/lib/validation";
+import { appendRouteToast } from "@/lib/toast-events";
+import {
+  emailInputSchema,
+  fullNameSchema,
+  newPasswordSchema,
+} from "@/lib/validation";
 
 export interface AuthFormState {
   readonly status: "idle" | "error" | "check_email";
   readonly message?: string;
 }
-
-const emailInputSchema = z
-  .string()
-  .trim()
-  .pipe(z.email("Enter a valid email address."));
 
 const loginSchema = z.object({
   email: emailInputSchema,
@@ -26,22 +26,25 @@ const loginSchema = z.object({
 });
 
 const signupSchema = z.object({
-  fullName: z
-    .string()
-    .transform(sanitizeSingleLineText)
-    .pipe(
-      z
-        .string()
-        .min(2, "Enter your full name (at least 2 characters).")
-        .max(80, "Full name must be 80 characters or fewer."),
-    ),
+  fullName: fullNameSchema,
   email: emailInputSchema,
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters.")
-    .max(128, "Password must be 128 characters or fewer."),
+  password: newPasswordSchema,
   next: z.string().optional(),
 });
+
+const forgotPasswordSchema = z.object({
+  email: emailInputSchema,
+});
+
+const updatePasswordSchema = z
+  .object({
+    password: newPasswordSchema,
+    confirmPassword: z.string().min(1, "Confirm your new password."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Passwords do not match.",
+  });
 
 function isRateLimitError(error: { status?: number; message?: string }): boolean {
   if (error.status === 429) return true;
@@ -106,7 +109,7 @@ export async function loginAction(
     };
   }
 
-  redirect(safeNextPath(parsed.data.next));
+  redirect(appendRouteToast(safeNextPath(parsed.data.next), "logged_in"));
 }
 
 /**
@@ -138,13 +141,9 @@ export async function signupAction(
   const email = parsed.data.email.toLowerCase();
   const safeNext = safeNextPath(parsed.data.next);
 
-  let appBaseUrl: string;
+  let callbackUrl: string;
   try {
-    const headerStore = await headers();
-    const proto = headerStore.get("x-forwarded-proto") ?? "http";
-    const host = headerStore.get("host");
-    const requestOrigin = host ? `${proto}://${host}` : undefined;
-    appBaseUrl = getAppBaseUrl(requestOrigin);
+    callbackUrl = await resolveAuthCallbackUrl(safeNext);
   } catch (err) {
     console.error("[DueDude:auth] signupAction getAppBaseUrl failed:", err);
     return {
@@ -152,9 +151,6 @@ export async function signupAction(
       message: "Sign-up is temporarily unavailable. Please try again later.",
     };
   }
-
-  const callbackUrl = new URL("/auth/callback", appBaseUrl);
-  callbackUrl.searchParams.set("next", safeNext);
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signUp({
@@ -164,7 +160,7 @@ export async function signupAction(
       data: {
         full_name: parsed.data.fullName,
       },
-      emailRedirectTo: callbackUrl.toString(),
+      emailRedirectTo: callbackUrl,
     },
   });
 
@@ -204,12 +200,141 @@ export async function signupAction(
     };
   }
 
-  redirect(safeNext);
+  redirect(appendRouteToast(safeNext, "signed_up"));
+}
+
+/**
+ * Sends a Supabase recovery email redirecting to `/auth/callback?next=/reset-password`.
+ * Always returns the same neutral message (unless rate-limited) so callers cannot probe
+ * which email addresses are registered.
+ */
+export async function requestPasswordResetAction(
+  _prevState: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const parsed = forgotPasswordSchema.safeParse({
+    email: formData.get("email"),
+  });
+
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: parsed.error.issues[0]?.message ?? "Enter a valid email address.",
+    };
+  }
+
+  const email = parsed.data.email;
+  let callbackUrl: string;
+  try {
+    callbackUrl = await resolveAuthCallbackUrl("/reset-password");
+  } catch (err) {
+    console.error("[DueDude:auth] requestPasswordResetAction URL failed:", err);
+    return {
+      status: "error",
+      message: "Password reset is temporarily unavailable. Please try again later.",
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: callbackUrl,
+  });
+
+  if (error && isRateLimitError(error)) {
+    return {
+      status: "error",
+      message: "Too many reset requests. Please wait a moment and try again.",
+    };
+  }
+
+  if (error) {
+    console.error("[DueDude:auth] resetPasswordForEmail failed:", error.message);
+  }
+
+  return {
+    status: "check_email",
+    message: `If an account exists for ${email}, a password reset link is on its way. Open it in your inbox to choose a new password.`,
+  };
+}
+
+/**
+ * Sets a new password for the currently verified recovery session (`requireAuth()`), then
+ * lands the user on `/dashboard` with a confirmation toast.
+ */
+export async function updatePasswordAction(
+  _prevState: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  try {
+    await requireAuth();
+  } catch (err) {
+    if (err instanceof AuthGuardError && err.status === 401) {
+      return {
+        status: "error",
+        message: "Your reset link expired. Request a new password reset link.",
+      };
+    }
+    return {
+      status: "error",
+      message: "Could not verify your session. Please try again.",
+    };
+  }
+
+  const parsed = updatePasswordSchema.safeParse({
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
+
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: parsed.error.issues[0]?.message ?? "Check your new password.",
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.updateUser({
+    password: parsed.data.password,
+  });
+
+  if (error) {
+    if (isRateLimitError(error)) {
+      return {
+        status: "error",
+        message: "Too many requests. Please wait a moment and try again.",
+      };
+    }
+    console.error("[DueDude:auth] updatePasswordAction failed:", error.code ?? "auth_error");
+    return {
+      status: "error",
+      message:
+        "Could not update password. Request a new password reset link and try again.",
+    };
+  }
+
+  redirect(appendRouteToast("/dashboard", "password_updated"));
 }
 
 export async function logoutAction(): Promise<void> {
   const supabase = await createSupabaseServerClient();
-  await supabase.auth.signOut();
-  redirect("/login");
+  // Bound remote global revocation so slow/offline auth servers cannot stall logout;
+  // fall back to local cookie sign-out so the session is always cleared immediately.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([
+      supabase.auth.signOut({ scope: "global" }),
+      new Promise<"timeout">((resolve) => {
+        timer = setTimeout(() => resolve("timeout"), 1500);
+      }),
+    ]);
+    if (result === "timeout" || result.error) {
+      await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+    }
+  } catch {
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  redirect(appendRouteToast("/login", "logged_out"));
 }
 

@@ -1,20 +1,21 @@
 "use client";
 
-import { useActionState } from "react";
-import { useRouter } from "next/navigation";
-import { Check } from "lucide-react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   type AuthFormState,
   loginAction,
   signupAction,
 } from "@/app/auth/actions";
 import {
-  BrandLockup,
   PrimaryButton,
   SegmentedControl,
   SheetShell,
   TextField,
+  useToast,
 } from "@/components/ui";
+import { clearWorkspaceNavStore } from "@/lib/navigation/workspace-nav-store";
+import { AuthBrandHeader } from "./AuthBrandHeader";
 
 export interface AuthScreenProps {
   mode: "login" | "signup";
@@ -27,19 +28,23 @@ const AUTH_MODE_OPTIONS = [
   { value: "signup", label: "Sign Up" },
 ] as const;
 
-const DESKTOP_LEDGER_HIGHLIGHTS = [
-  "Equal & custom exact splits in integer paisas",
-  "Minimum-transfer settlement plan per group",
-  "Recoverable history with date, category & member filters",
-] as const;
-
 const INITIAL_AUTH_STATE: AuthFormState = { status: "idle" };
 
 // Shared login and sign-up screen. Adapts from a full-screen bottom sheet on phones to a
-// centered card on tablets and a two-column brand + form split on desktop.
+// centered card on tablets and a clean split canvas on desktop.
 export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
-  const router = useRouter();
-  const isSignup = mode === "signup";
+  const { toast } = useToast();
+  const [activeMode, setActiveMode] = useState<"login" | "signup">(mode);
+  const [submittedMode, setSubmittedMode] = useState<"login" | "signup" | null>(
+    null,
+  );
+
+  useEffect(() => {
+    setActiveMode(mode);
+    setSubmittedMode(null);
+  }, [mode]);
+
+  const isSignup = activeMode === "signup";
   const serverAction = isSignup ? signupAction : loginAction;
 
   const [state, formAction, isPending] = useActionState(
@@ -47,65 +52,71 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
     INITIAL_AUTH_STATE,
   );
 
-  const errorMessage =
-    state.status === "error" ? state.message : initialError;
+  // Clear any previous account's in-memory sidebar snapshot & prefetch queue when reaching `/login` or `/signup`.
+  useEffect(() => {
+    clearWorkspaceNavStore();
+  }, []);
+
+  const lastToastRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (state.status === "error" && state.message) {
+      const key = `err:${state.message}`;
+      if (lastToastRef.current !== key) {
+        lastToastRef.current = key;
+        toast.error(isSignup ? "Sign-up failed" : "Login failed", state.message);
+      }
+    } else if (state.status === "check_email" && state.message) {
+      const key = `mail:${state.message}`;
+      if (lastToastRef.current !== key) {
+        lastToastRef.current = key;
+        toast.info("Verification email sent", "Check your inbox to confirm your account.");
+      }
+    } else if (state.status === "idle" && initialError) {
+      const key = `init:${initialError}`;
+      if (lastToastRef.current !== key) {
+        lastToastRef.current = key;
+        toast.error("Verification failed", initialError);
+      }
+    }
+  }, [state, initialError, isSignup, toast]);
+
+  const rawError =
+    state.status === "error" && submittedMode === activeMode
+      ? state.message
+      : activeMode === mode
+        ? initialError
+        : undefined;
+  const errorMessage = rawError;
 
   function handleModeChange(nextMode: "login" | "signup") {
-    if (nextMode === mode) return;
-    const basePath = nextMode === "signup" ? "/signup" : "/login";
-    const destination =
-      safeNext !== "/dashboard"
-        ? `${basePath}?next=${encodeURIComponent(safeNext)}`
-        : basePath;
-    router.push(destination);
+    if (nextMode === activeMode) return;
+    setActiveMode(nextMode);
+    if (typeof window !== "undefined") {
+      const basePath = nextMode === "signup" ? "/signup" : "/login";
+      const destination =
+        safeNext !== "/dashboard"
+          ? `${basePath}?next=${encodeURIComponent(safeNext)}`
+          : basePath;
+      window.history.replaceState(null, "", destination);
+    }
   }
 
   return (
     <SheetShell
-      variant="auth"
+      variant="auth-canvas"
       sheetDensity="form"
-      header={
-        <div className="flex h-full flex-col justify-between">
-          <BrandLockup
-            variant="hero"
-            tagline="Shared group expenses"
-            className="lg:items-start lg:px-8 lg:pt-10 lg:pb-6 lg:text-left"
-          />
-
-          <div className="hidden lg:flex lg:flex-col lg:gap-3 lg:px-8 lg:pb-10">
-            <p className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-[#737373] uppercase">
-              Group-scoped PKR ledger
-            </p>
-            <ul className="flex flex-col gap-2.5">
-              {DESKTOP_LEDGER_HIGHLIGHTS.map((item) => (
-                <li
-                  key={item}
-                  className="flex items-start gap-2.5 rounded-[14px] border border-white/10 bg-[#1c1c1e] px-3.5 py-2.5 text-[13px] leading-[18px] text-[#e5e5e5]"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#10b981]"
-                  >
-                    <Check className="size-2.5" strokeWidth={2.75} />
-                  </span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      }
+      header={<AuthBrandHeader />}
     >
-      <div className="flex flex-1 flex-col justify-between gap-6">
+      <div className="flex flex-1 flex-col justify-between gap-6 lg:min-h-[430px]">
         <div className="flex flex-col gap-6">
           <div className="hidden lg:block">
-            <h2 className="text-[20px] leading-[26px] font-bold tracking-[-0.4px] text-[#171717]">
+            <h1 className="text-[22px] leading-[28px] font-bold tracking-[-0.5px] text-text-primary">
               {isSignup ? "Create your account" : "Welcome back"}
-            </h2>
-            <p className="mt-1 text-[13px] leading-[18px] text-[#737373]">
+            </h1>
+            <p className="mt-1 text-[13px] leading-[18px] text-text-secondary">
               {isSignup
-                ? "Sign up to create groups or join via a shared invite link."
-                : "Log in to view group balances and log shared expenses."}
+                ? "Sign up to create groups or join via invite link."
+                : "Log in to view group balances and log expenses."}
             </p>
           </div>
 
@@ -113,14 +124,14 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
             ariaLabel="Authentication mode"
             size="auth"
             options={AUTH_MODE_OPTIONS}
-            value={mode}
+            value={activeMode}
             onChange={handleModeChange}
           />
 
           {errorMessage ? (
             <div
               role="alert"
-              className="rounded-[16px] border border-[#fecdd3] bg-[#ffe4e6] px-4 py-3 text-[13px] leading-[18px] font-medium text-[#be123c]"
+              className="duedude-panel-enter rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-owes-text"
             >
               {errorMessage}
             </div>
@@ -129,7 +140,7 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
           {state.status === "check_email" && state.message ? (
             <div
               role="status"
-              className="rounded-[16px] border border-[#bbf7d0] bg-[#dcfce7] px-4 py-3 text-[13px] leading-[18px] font-medium text-[#15803d]"
+              className="duedude-panel-enter rounded-[16px] border border-status-settled-border bg-status-settled-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-settled-text"
             >
               {state.message}
             </div>
@@ -138,23 +149,34 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
           <form
             id="auth-form"
             action={formAction}
+            onSubmit={() => setSubmittedMode(activeMode)}
             aria-label={isSignup ? "Create DueDude account" : "Log in to DueDude"}
             className="flex flex-col gap-4 pt-1"
           >
             <input type="hidden" name="next" value={safeNext} />
 
-            {isSignup ? (
-              <TextField
-                id="fullName"
-                name="fullName"
-                label="Full Name"
-                type="text"
-                autoComplete="name"
-                enterKeyHint="next"
-                placeholder="Ali Raza"
-                required
-              />
-            ) : null}
+            <div
+              data-open={isSignup ? "true" : "false"}
+              aria-hidden={!isSignup}
+              className="duedude-field-collapse"
+            >
+              <div>
+                <div className={isSignup ? "pb-1" : "pointer-events-none"}>
+                  <TextField
+                    id="fullName"
+                    name="fullName"
+                    label="Full Name"
+                    type="text"
+                    autoComplete="name"
+                    enterKeyHint="next"
+                    placeholder="Ali Raza"
+                    disabled={!isSignup}
+                    required={isSignup}
+                    tabIndex={isSignup ? 0 : -1}
+                  />
+                </div>
+              </div>
+            </div>
 
             <TextField
               id="email"
@@ -180,6 +202,22 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
               placeholder="••••••••••••"
               required
             />
+
+            <div
+              data-open={!isSignup ? "true" : "false"}
+              aria-hidden={isSignup}
+              className="duedude-field-collapse"
+            >
+              <div className="flex justify-end pr-1">
+                <Link
+                  href="/forgot-password"
+                  tabIndex={isSignup ? -1 : 0}
+                  className="text-[12px] font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+            </div>
           </form>
         </div>
 

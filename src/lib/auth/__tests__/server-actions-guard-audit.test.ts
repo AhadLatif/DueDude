@@ -6,6 +6,7 @@ const PUBLIC_AUTH_ACTIONS = new Set([
   "src/app/auth/actions.ts:loginAction",
   "src/app/auth/actions.ts:signupAction",
   "src/app/auth/actions.ts:logoutAction",
+  "src/app/auth/actions.ts:requestPasswordResetAction",
 ]);
 
 function collectTsFiles(dir: string): string[] {
