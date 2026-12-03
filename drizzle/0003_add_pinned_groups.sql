@@ -1,0 +1,2 @@
+ALTER TABLE "group_members" ADD COLUMN "pin_order" integer;--> statement-breakpoint
+ALTER TABLE "group_members" ADD CONSTRAINT "group_members_pin_order_check" CHECK ("group_members"."pin_order" IS NULL OR ("group_members"."pin_order" >= 1 AND "group_members"."pin_order" <= 5));

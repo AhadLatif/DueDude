@@ -1,10 +1,12 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   date,
   foreignKey,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -34,18 +36,31 @@ export const INVITE_STATUSES = ["pending", "accepted", "revoked"] as const;
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
 
 /**
- * Public user profiles keyed by the same UUID as `auth.users` in Supabase Auth.
- * Rows are synced idempotently (`ON CONFLICT DO NOTHING`) during sign-up, login, and OAuth
- * callbacks so ledger queries can join names and emails without touching the private `auth` schema.
+ * Public user profiles keyed by Supabase Auth `auth.users.id` for registered members, or a
+ * generated UUID when a group owner adds an offline (email-less) member (`isGuest = true`).
+ * Registered accounts keep `email` synced during login/callback/profile flows, while deleted
+ * accounts with historical ledger entries are anonymized (`email = NULL, deletedAt != null`)
+ * so remaining members' ledger balances stay zero-sum.
  */
-export const users = pgTable("users", {
-  id: uuid("id").primaryKey(),
-  email: text("email").notNull().unique(),
-  fullName: text("full_name").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-}).enableRLS();
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey(),
+    email: text("email").unique(),
+    fullName: text("full_name").notNull(),
+    isGuest: boolean("is_guest").default(false).notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    check(
+      "users_identity_state_check",
+      sql`((${table.email} IS NOT NULL AND ${table.isGuest} = false AND ${table.deletedAt} IS NULL) OR (${table.email} IS NULL AND (${table.isGuest} = true OR ${table.deletedAt} IS NOT NULL)))`,
+    ),
+  ],
+).enableRLS();
 
 /**
  * Shared expense workspaces (e.g., a flat, trip, or hostel room). `inviteToken` is separate
@@ -81,6 +96,7 @@ export const groupMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     role: text("role", { enum: GROUP_ROLES }).notNull().default("member"),
+    pinOrder: integer("pin_order"),
     joinedAt: timestamp("joined_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -89,6 +105,10 @@ export const groupMembers = pgTable(
   (table) => [
     unique("group_members_group_user_unique").on(table.groupId, table.userId),
     check("group_members_role_check", sql`${table.role} IN ('owner', 'member')`),
+    check(
+      "group_members_pin_order_check",
+      sql`${table.pinOrder} IS NULL OR (${table.pinOrder} >= 1 AND ${table.pinOrder} <= 5)`,
+    ),
     index("group_members_active_user_idx")
       .on(table.userId)
       .where(sql`${table.leftAt} IS NULL`),

@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { db } from "./index";
-import { groups } from "./schema";
+import { groups, users } from "./schema";
 import { AuthGuardError } from "@/lib/auth/errors";
 
 export type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -29,5 +29,46 @@ export async function lockGroupInTx(tx: DbTx, groupId: string): Promise<void> {
   if (!locked) {
     throw new AuthGuardError("NOT_FOUND", 404, "Group not found.");
   }
+}
+
+/**
+ * Locks a user's row (`FOR UPDATE`) so concurrent cross-device sidebar pin/unpin/reorder
+ * mutations from the same user serialize cleanly in PostgreSQL without losing updates.
+ */
+export async function lockUserInTx(tx: DbTx, userId: string): Promise<void> {
+  const [locked] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+    .for("update");
+
+  if (!locked) {
+    throw new AuthGuardError(
+      "UNAUTHORIZED",
+      401,
+      "Your session is no longer valid. Please sign in again.",
+    );
+  }
+}
+
+/**
+ * Locks multiple groups in deterministic ascending UUID order (`ORDER BY id ASC FOR UPDATE`)
+ * so multi-group operations like account deletion can never deadlock against each other.
+ */
+export async function lockGroupsInTx(
+  tx: DbTx,
+  groupIds: readonly string[],
+): Promise<string[]> {
+  const uniqueSorted = [...new Set(groupIds)].sort((a, b) => a.localeCompare(b));
+  if (uniqueSorted.length === 0) return [];
+
+  const locked = await tx
+    .select({ id: groups.id })
+    .from(groups)
+    .where(inArray(groups.id, uniqueSorted))
+    .orderBy(asc(groups.id))
+    .for("update");
+
+  return locked.map((row) => row.id);
 }
 

@@ -6,14 +6,28 @@
       "idx": 0,
       "version": "7",
       "when": 1795954603333,
-      "tag": "0000_burly_gauntlet",
+      "tag": "0000_initial_schema_rls",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
       "when": 1795956296747,
-      "tag": "0001_free_whiplash",
+      "tag": "0001_partial_ledger_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796120924291,
+      "tag": "0002_offline_guest_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796230912148,
+      "tag": "0003_add_pinned_groups",
       "breakpoints": true
     }
   ]
