@@ -24,7 +24,6 @@ import { DashboardActionTrigger } from "@/components/dashboard/DashboardTriggerB
 import { DesktopTwoLevelSidebar } from "@/components/layout/DesktopTwoLevelSidebar";
 import {
   LogoutSubmitButton,
-  MobileBottomNav,
   NavigationLink,
   PrimaryButton,
   SettingsCardPanel,
@@ -36,6 +35,7 @@ import {
   useSyncedSettingsTab,
   WorkspaceShell,
 } from "@/components/ui";
+import { useRegisterMobileNavAction } from "@/components/ui/MobileNavProvider";
 import { formatShortTimestamp } from "@/lib/dates";
 import type { DashboardGroupSummary } from "@/lib/groups/dashboard-queries";
 import { formatSignedPaisaToPkr } from "@/lib/ledger";
@@ -62,16 +62,13 @@ const PROFILE_SECTION_TABS: ReadonlyArray<SettingsSectionTabItem> = [
 function ProfileMobileFooter() {
   const { openNewGroup } = useDashboardModals();
 
-  return (
-    <MobileBottomNav
-      activeTab="account"
-      groupsHref="/dashboard"
-      accountHref="/profile"
-      primaryActionLabel="Create new group"
-      primaryActionTitle="Create new group"
-      onPrimaryAction={openNewGroup}
-    />
-  );
+  useRegisterMobileNavAction({
+    primaryActionLabel: "Create new group",
+    primaryActionTitle: "Create new group",
+    onPrimaryAction: openNewGroup,
+  });
+
+  return null;
 }
 
 // Account settings workspace (`/profile`) with hash-synced tabs for Profile, Email, Security,
@@ -149,12 +146,12 @@ export function ProfileWorkspaceClient({
           <DashboardActionTrigger
             action="new-group"
             tone="light"
-            className="h-9 w-full justify-center text-[12.5px]"
+            className="h-9 w-full justify-center text-[13px]"
           />
           <DashboardActionTrigger
             action="join-link"
             tone="dark"
-            className="h-9 w-full justify-center text-[12px]"
+            className="h-9 w-full justify-center text-[13px]"
           />
         </div>
       }
@@ -172,7 +169,7 @@ export function ProfileWorkspaceClient({
           <ArrowLeft className="size-4" aria-hidden="true" />
         </NavigationLink>
 
-        <h1 className="truncate text-[17px] leading-[22px] font-bold tracking-[-0.4px] text-white">
+        <h1 className="truncate text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-white">
           Account Settings
         </h1>
 
@@ -220,10 +217,10 @@ export function ProfileWorkspaceClient({
             {initial}
           </span>
           <div className="min-w-0">
-            <p className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
+            <p className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
               Account Settings · Joined {memberSinceLabel}
             </p>
-            <h1 className="mt-0.5 truncate text-[26px] leading-[32px] font-bold tracking-[-0.65px] text-text-primary">
+            <h1 className="mt-0.5 truncate text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
               {displayName}
             </h1>
           </div>
@@ -307,10 +304,10 @@ export function ProfileWorkspaceClient({
           description="Used for sign-in and password recovery. Your current address stays active until you confirm the new link."
         >
           <div className="rounded-[16px] border border-border-navigation bg-surface-subtle px-4 py-3">
-            <p className="text-[11px] font-semibold tracking-[0.5px] text-text-secondary uppercase">
+            <p className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
               Current Verified Email
             </p>
-            <p className="mt-0.5 truncate text-[13.5px] font-semibold text-text-primary">
+            <p className="mt-0.5 truncate text-[14px] font-semibold text-text-primary">
               {email}
             </p>
           </div>
@@ -456,7 +453,7 @@ export function ProfileWorkspaceClient({
           }
         >
           {canDeleteAccount ? (
-            <div className="flex items-center gap-2.5 rounded-[16px] border border-status-settled-border bg-status-settled-bg px-4 py-3 text-[12.5px] font-medium text-status-settled-text">
+            <div className="flex items-center gap-2.5 rounded-[16px] border border-status-settled-border bg-status-settled-bg px-4 py-3 text-[13px] font-medium text-status-settled-text">
               <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
               <span>
                 All active group balances are settled (
@@ -465,7 +462,7 @@ export function ProfileWorkspaceClient({
             </div>
           ) : (
             <div className="rounded-[16px] border border-status-warning-border bg-status-warning-bg p-4">
-              <p className="text-[12.5px] leading-[18px] font-semibold text-status-warning-text">
+              <p className="text-[13px] leading-[19px] font-semibold text-status-warning-text">
                 Settle these active group balances to PKR 0.00 before deleting
                 your account:
               </p>
@@ -474,7 +471,7 @@ export function ProfileWorkspaceClient({
                   <li key={group.id}>
                     <Link
                       href={`/groups/${group.id}`}
-                      className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-text-primary underline underline-offset-2 hover:opacity-80"
+                      className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-text-primary underline underline-offset-2 hover:opacity-80"
                     >
                       <span>{group.name}</span>
                       <span className="tabular-nums">

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pin, PinOff, Search, X } from "lucide-react";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import { Skeleton, SortFilterControl } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { SidebarGroupItem } from "@/lib/groups/dashboard-queries";
@@ -59,6 +60,7 @@ export function SidebarGroupSwitcher({
   onSelectSameGroup,
 }: SidebarGroupSwitcherProps) {
   const router = useRouter();
+  const demo = useDemoMode();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOrder, setSortOrder] = useState<ListSortOrder>("newest");
@@ -99,8 +101,8 @@ export function SidebarGroupSwitcher({
     return combined
       .filter((g) => g.id !== activeGroupId)
       .slice(0, 3)
-      .map((g) => `/groups/${g.id}`);
-  }, [pinnedGroups, recentGroups, activeGroupId]);
+      .map((g) => (demo ? demo.getGroupHref(g.id) : `/groups/${g.id}`));
+  }, [pinnedGroups, recentGroups, activeGroupId, demo]);
   useIdleSequentialShellPrefetch(router, idleWarmupHrefs);
 
   const { scheduleHover, triggerImmediate, cancelHover } =
@@ -172,7 +174,7 @@ export function SidebarGroupSwitcher({
       group.id === activeGroupId && activeGroupNetPaisa !== undefined
         ? activeGroupNetPaisa
         : group.userNetPaisa;
-    const href = `/groups/${group.id}`;
+    const href = demo ? demo.getGroupHref(group.id) : `/groups/${group.id}`;
 
     return (
       <li
@@ -209,7 +211,7 @@ export function SidebarGroupSwitcher({
           }}
           onClick={(event) => handleGroupClick(event, group)}
           className={cn(
-            "flex min-h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-[12px] py-1.5 pr-1.5 pl-2.5 text-[12.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+            "flex min-h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-[12px] py-1.5 pr-1.5 pl-2.5 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
             isSelected ? "font-semibold text-white" : "",
           )}
         >
@@ -220,7 +222,7 @@ export function SidebarGroupSwitcher({
           ) : displayNetPaisa !== undefined ? (
             <span
               className={cn(
-                "shrink-0 text-[10.5px] font-semibold tabular-nums",
+                "shrink-0 text-[11px] font-semibold tabular-nums",
                 displayNetPaisa > 0
                   ? "text-status-active"
                   : displayNetPaisa < 0
@@ -294,7 +296,7 @@ export function SidebarGroupSwitcher({
             }}
             placeholder="Search groups..."
             aria-label="Search groups"
-            className="h-9 w-full rounded-[11px] border border-white/10 bg-surface-dark-card pr-8 pl-8.5 text-[12.5px] text-white placeholder:text-text-on-dark-muted focus-visible:border-white/30 focus-visible:outline-none"
+            className="h-9 w-full rounded-[11px] border border-white/10 bg-surface-dark-card pr-8 pl-8.5 text-[13px] text-white placeholder:text-text-on-dark-muted focus-visible:border-white/30 focus-visible:outline-none"
           />
           {searchQuery ? (
             <button
@@ -368,7 +370,7 @@ export function SidebarGroupSwitcher({
         <button
           type="button"
           onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-          className="mt-0.5 cursor-pointer rounded-[10px] border border-white/10 bg-white/5 px-2.5 py-1.5 text-center text-[11.5px] font-semibold text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="mt-0.5 cursor-pointer rounded-[10px] border border-white/10 bg-white/5 px-2.5 py-1.5 text-center text-[12px] font-semibold text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           Show more ({pagedRemainingCount} left)
         </button>

@@ -28,6 +28,7 @@ import {
   restoreSettlementAction,
   softDeleteSettlementAction,
 } from "@/app/groups/settlements/actions";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import {
   Badge,
   DateField,
@@ -60,7 +61,7 @@ import {
   sortHistoryEntries,
 } from "@/lib/groups/history";
 import type { OptimisticActionRunner } from "@/lib/groups/optimistic-workspace";
-import { LIST_SORT_OPTIONS, type ListSortOrder } from "@/lib/groups/sort-filter";
+import type { ListSortOrder } from "@/lib/groups/sort-filter";
 import { formatPaisaToPkr, type SimplifiedTransfer } from "@/lib/ledger";
 import { SettleUpModal } from "./SettleUpModal";
 
@@ -160,6 +161,7 @@ export function GroupHistoryTab({
   const [categoryFilter, setCategoryFilter] =
     useState<HistoryCategoryFilter>("all");
   const [memberFilter, setMemberFilter] = useState("all");
+  const demo = useDemoMode();
   const [desktopSearchQuery, setDesktopSearchQuery] = useState("");
   const [internalSortOrder, setInternalSortOrder] =
     useState<ListSortOrder>("newest");
@@ -272,10 +274,6 @@ export function GroupHistoryTab({
     memberFilter !== "all" ||
     Boolean(resolvedSearchQuery.trim());
 
-  const activeSortLabel =
-    LIST_SORT_OPTIONS.find((opt) => opt.value === resolvedSortOrder)?.label ??
-    "Newest first";
-
   const activeDatePresetLabel =
     DATE_PRESET_OPTIONS.find((opt) => opt.value === datePreset)?.label ??
     "All Dates";
@@ -362,13 +360,18 @@ export function GroupHistoryTab({
           expenseId: targetId,
           deletedByName: actorName,
         },
-        () => softDeleteExpenseAction(targetId, groupId),
+        () =>
+          demo
+            ? demo.softDeleteExpense(targetId)
+            : softDeleteExpenseAction(targetId, groupId),
       );
       return;
     }
 
     startDeleteExpenseTransition(async () => {
-      const res = await softDeleteExpenseAction(deleteExpenseTarget.id, groupId);
+      const res = demo
+        ? await demo.softDeleteExpense(deleteExpenseTarget.id)
+        : await softDeleteExpenseAction(deleteExpenseTarget.id, groupId);
       if (!res.ok) {
         setDeleteExpenseError(res.message ?? "Could not delete expense.");
         return;
@@ -390,16 +393,21 @@ export function GroupHistoryTab({
           settlementId: targetId,
           deletedByName: actorName,
         },
-        () => softDeleteSettlementAction(targetId, groupId),
+        () =>
+          demo
+            ? demo.softDeleteSettlement(targetId)
+            : softDeleteSettlementAction(targetId, groupId),
       );
       return;
     }
 
     startUndoSettlementTransition(async () => {
-      const res = await softDeleteSettlementAction(
-        undoSettlementTarget.id,
-        groupId,
-      );
+      const res = demo
+        ? await demo.softDeleteSettlement(undoSettlementTarget.id)
+        : await softDeleteSettlementAction(
+            undoSettlementTarget.id,
+            groupId,
+          );
       if (!res.ok) {
         setUndoSettlementError(res.message ?? "Could not undo settlement.");
         return;
@@ -419,9 +427,13 @@ export function GroupHistoryTab({
           ? { type: "restore_expense", expenseId: id }
           : { type: "restore_settlement", settlementId: id },
         () =>
-          kind === "expense"
-            ? restoreExpenseAction(id, groupId)
-            : restoreSettlementAction(id, groupId),
+          demo
+            ? kind === "expense"
+              ? demo.restoreExpense(id)
+              : demo.restoreSettlement(id)
+            : kind === "expense"
+              ? restoreExpenseAction(id, groupId)
+              : restoreSettlementAction(id, groupId),
       );
       return;
     }
@@ -429,8 +441,11 @@ export function GroupHistoryTab({
     setPendingRestoreKey(key);
 
     startRestoreTransition(async () => {
-      const res =
-        kind === "expense"
+      const res = demo
+        ? kind === "expense"
+          ? await demo.restoreExpense(id)
+          : await demo.restoreSettlement(id)
+        : kind === "expense"
           ? await restoreExpenseAction(id, groupId)
           : await restoreSettlementAction(id, groupId);
 
@@ -475,7 +490,7 @@ export function GroupHistoryTab({
                 <button
                   type="button"
                   onClick={() => handleDatePresetChange("all")}
-                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-navigation px-2.5 text-[11.5px] font-medium text-text-primary transition-colors hover:bg-border-navigation"
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-navigation px-2.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-border-navigation"
                 >
                   <span>Date: {activeDatePresetLabel}</span>
                   <X className="size-3 text-text-secondary" aria-hidden="true" />
@@ -486,7 +501,7 @@ export function GroupHistoryTab({
                 <button
                   type="button"
                   onClick={() => setCategoryFilter("all")}
-                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-navigation px-2.5 text-[11.5px] font-medium text-text-primary transition-colors hover:bg-border-navigation"
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-navigation px-2.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-border-navigation"
                 >
                   <span>Category: {activeCategoryLabel}</span>
                   <X className="size-3 text-text-secondary" aria-hidden="true" />
@@ -497,7 +512,7 @@ export function GroupHistoryTab({
                 <button
                   type="button"
                   onClick={() => setMemberFilter("all")}
-                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-navigation px-2.5 text-[11.5px] font-medium text-text-primary transition-colors hover:bg-border-navigation"
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface-navigation px-2.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-border-navigation"
                 >
                   <span>Member: {selectedMemberProfile.fullName}</span>
                   <X className="size-3 text-text-secondary" aria-hidden="true" />
@@ -507,7 +522,7 @@ export function GroupHistoryTab({
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="ml-auto cursor-pointer px-1.5 text-[11.5px] font-semibold text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+                className="ml-auto cursor-pointer px-1.5 text-[12px] font-semibold text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
               >
                 Clear
               </button>
@@ -526,8 +541,8 @@ export function GroupHistoryTab({
             })`}
             subtitle={
               selectedMemberProfile
-                ? `Involving ${selectedMemberProfile.fullName} · ${activeSortLabel}`
-                : activeSortLabel
+                ? `Involving ${selectedMemberProfile.fullName}`
+                : undefined
             }
             searchValue={desktopSearchQuery}
             onSearchChange={setDesktopSearchQuery}
@@ -626,7 +641,7 @@ export function GroupHistoryTab({
           <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-white text-text-primary shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)]">
             <Receipt className="size-5" aria-hidden="true" />
           </div>
-          <h2 className="mt-3 text-[16px] font-bold text-text-primary">
+          <h2 className="mt-3 text-[16px] leading-[22px] font-bold tracking-[-0.3px] text-text-primary">
             No group activity yet
           </h2>
           <p className="mx-auto mt-1 max-w-[360px] text-[13px] leading-[19px] text-text-secondary">
@@ -643,7 +658,7 @@ export function GroupHistoryTab({
         </div>
       ) : filteredEntries.length === 0 ? (
         <div className="rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-6 py-9 text-center">
-          <h2 className="text-[15px] font-bold text-text-primary">
+          <h2 className="text-[16px] leading-[22px] font-bold tracking-[-0.3px] text-text-primary">
             No matching entries
           </h2>
           <p className="mx-auto mt-1 max-w-[360px] text-[13px] leading-[19px] text-text-secondary">
@@ -667,11 +682,11 @@ export function GroupHistoryTab({
                 : ""}
               )
             </h2>
-            <span className="text-[12px] font-medium text-text-secondary">
-              {selectedMemberProfile
-                ? `Involving ${selectedMemberProfile.fullName} · ${activeSortLabel}`
-                : activeSortLabel}
-            </span>
+            {selectedMemberProfile ? (
+              <span className="text-[12px] font-medium text-text-secondary">
+                Involving {selectedMemberProfile.fullName}
+              </span>
+            ) : null}
           </div>
 
           <ul className="divide-y divide-surface-navigation rounded-[20px] border border-border-navigation bg-white px-4 shadow-[0_1px_2px_rgba(17,17,17,0.03),0_4px_12px_-2px_rgba(17,17,17,0.04)]">

@@ -7,8 +7,6 @@ import {
   DesktopTwoLevelSidebar,
 } from "@/components/layout/DesktopTwoLevelSidebar";
 import {
-  Badge,
-  MobileBottomNav,
   NavigationLink,
   Skeleton,
   WorkspaceShell,
@@ -90,7 +88,7 @@ export default function GroupWorkspaceLoading() {
 
           <div className="min-w-0 text-center">
             <div className="flex items-center justify-center gap-1.5">
-              <h1 className="truncate text-[17px] leading-[22px] font-bold tracking-[-0.4px] text-white">
+              <h1 className="truncate text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-white">
                 {knownGroup.name}
               </h1>
               <span
@@ -153,16 +151,6 @@ export default function GroupWorkspaceLoading() {
           />
         }
         mobileHeader={mobileHeader}
-        mobileFooter={
-          <MobileBottomNav
-            activeTab="groups"
-            groupsHref="/dashboard"
-            primaryActionLabel="Add expense"
-            primaryActionTitle="Add expense"
-            onPrimaryAction={() => {}}
-            accountHref="/profile"
-          />
-        }
       >
         <div role="status" aria-label={`Loading ${knownGroup.name} balances`} className="flex flex-1 flex-col">
           <span className="visually-hidden">
@@ -170,25 +158,10 @@ export default function GroupWorkspaceLoading() {
           </span>
 
           <div className="hidden lg:block">
-            <div className="flex items-end justify-between gap-6 border-b border-border-navigation pb-6">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
-                    Group Workspace
-                  </span>
-                  <Badge kind="settled">
-                    {knownGroup.role === "owner" ? "Owner" : "Member"}
-                  </Badge>
-                </div>
-                <h1 className="mt-1 truncate text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
-                  {knownGroup.name}
-                </h1>
-                {knownGroup.description ? (
-                  <p className="mt-1 text-[13px] text-text-secondary">
-                    {knownGroup.description}
-                  </p>
-                ) : null}
-              </div>
+            <div className="flex items-center justify-between gap-6 border-b border-border-navigation pb-5">
+              <h1 className="min-w-0 truncate text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
+                {knownGroup.name}
+              </h1>
 
               <button
                 type="button"
@@ -331,11 +304,8 @@ export default function GroupWorkspaceLoading() {
         </span>
 
         <div className="hidden lg:block">
-          <div className="flex items-end justify-between border-b border-border-navigation pb-6">
-            <div className="flex flex-col gap-2.5">
-              <Skeleton className="h-3.5 w-44 rounded-full" />
-              <Skeleton className="h-8 w-56 rounded-full" />
-            </div>
+          <div className="flex items-center justify-between border-b border-border-navigation pb-5">
+            <Skeleton className="h-8 w-56 rounded-full" />
             <Skeleton className="h-10 w-36 rounded-full" />
           </div>
 

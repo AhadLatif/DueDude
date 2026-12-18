@@ -10,6 +10,7 @@ import {
   Pin,
   PinOff,
 } from "lucide-react";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import {
   GroupContextMenu,
   type GroupContextMenuState,
@@ -94,6 +95,7 @@ export function DashboardGroupGrid({
   initialViewMode = null,
 }: DashboardGroupGridProps) {
   const router = useRouter();
+  const demo = useDemoMode();
   const [visibleCount, setVisibleCount] = useState(DASHBOARD_PAGE_SIZE);
   const [recentIds, setRecentIds] = useState<ReadonlyArray<string>>([]);
   const [sortOrder, setSortOrder] = useState<ListSortOrder>("newest");
@@ -147,8 +149,8 @@ export function DashboardGroupGrid({
     () =>
       [...pinnedGroups, ...recentGroups]
         .slice(0, 3)
-        .map((g) => `/groups/${g.id}`),
-    [pinnedGroups, recentGroups],
+        .map((g) => (demo ? demo.getGroupHref(g.id) : `/groups/${g.id}`)),
+    [pinnedGroups, recentGroups, demo],
   );
   useIdleSequentialShellPrefetch(router, idleWarmupHrefs);
 
@@ -255,7 +257,7 @@ export function DashboardGroupGrid({
         subtitle={
           searchQuery.trim()
             ? `Showing ${filteredAndSortedGroups.length} of ${groups.length} active groups`
-            : `${groups.length} active ${groups.length === 1 ? "group" : "groups"}`
+            : undefined
         }
         searchValue={searchQuery}
         onSearchChange={(next) => {
@@ -275,7 +277,7 @@ export function DashboardGroupGrid({
 
       {visibleGroups.length === 0 ? (
         <div className="rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-6 py-9 text-center">
-          <p className="text-[15px] font-bold text-text-primary">
+          <p className="text-[16px] leading-[22px] font-bold tracking-[-0.3px] text-text-primary">
             No matching groups
           </p>
           <p className="mx-auto mt-1 max-w-[340px] text-[13px] text-text-secondary">
@@ -298,7 +300,7 @@ export function DashboardGroupGrid({
             const badgeKind = getNetStatusBadgeKind(group.userNetPaisa);
             const groupInitial =
               group.name.trim().charAt(0).toUpperCase() || "G";
-            const href = `/groups/${group.id}`;
+            const href = demo ? demo.getGroupHref(group.id) : `/groups/${group.id}`;
             const isPinned = pinnedSet.has(group.id);
             const netLabel = formatSignedPaisaToPkr(group.userNetPaisa);
             const netColorClass = getNetTextColorClass(group.userNetPaisa);
@@ -386,7 +388,7 @@ export function DashboardGroupGrid({
                         <h3 className="truncate text-[14px] leading-[19px] font-bold tracking-[-0.2px] text-text-primary">
                           {linkControl}
                         </h3>
-                        <p className="truncate text-[11.5px] leading-[16px] text-text-secondary">
+                        <p className="truncate text-[12px] leading-[16px] text-text-secondary">
                           {metaLabel}
                         </p>
                       </div>
@@ -395,7 +397,7 @@ export function DashboardGroupGrid({
                     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                       <span
                         className={cn(
-                          "text-[13.5px] font-bold tracking-[-0.25px] tabular-nums sm:text-[14.5px]",
+                          "text-[14px] font-bold tracking-[-0.2px] tabular-nums",
                           netColorClass,
                         )}
                       >
@@ -420,10 +422,10 @@ export function DashboardGroupGrid({
                     </div>
 
                     <div className="min-w-0">
-                      <h3 className="truncate text-[14px] leading-[19px] font-bold tracking-[-0.25px] text-text-primary">
+                      <h3 className="truncate text-[14px] leading-[19px] font-bold tracking-[-0.2px] text-text-primary">
                         {linkControl}
                       </h3>
-                      <p className="mt-0.5 truncate text-[11.5px] leading-[16px] text-text-secondary">
+                      <p className="mt-0.5 truncate text-[12px] leading-[16px] text-text-secondary">
                         {metaLabel}
                       </p>
                     </div>
@@ -431,7 +433,7 @@ export function DashboardGroupGrid({
                     <div className="flex items-center justify-between gap-1.5 border-t border-surface-navigation pt-2.5">
                       <span
                         className={cn(
-                          "truncate text-[13.5px] font-bold tracking-[-0.25px] tabular-nums",
+                          "truncate text-[14px] font-bold tracking-[-0.2px] tabular-nums",
                           netColorClass,
                         )}
                       >

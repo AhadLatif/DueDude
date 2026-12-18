@@ -116,7 +116,7 @@ export function GroupContextMenu({
       className="fixed z-50 min-w-[188px] rounded-[16px] border border-white/14 bg-surface-dark-card p-1.5 text-white shadow-[0_14px_34px_-6px_rgba(0,0,0,0.45)]"
     >
       <div className="mb-1 border-b border-white/8 px-2.5 py-1.5">
-        <p className="truncate text-[11.5px] font-semibold text-white">
+        <p className="truncate text-[12px] font-semibold text-white">
           {menu.group.name}
         </p>
       </div>
@@ -129,7 +129,7 @@ export function GroupContextMenu({
           onTogglePin(menu.group);
           onClose();
         }}
-        className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12.5px] font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/12 focus-visible:outline-none"
+        className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13px] font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/12 focus-visible:outline-none"
       >
         {isPinned ? (
           <>
@@ -158,7 +158,7 @@ export function GroupContextMenu({
             onMoveUp(menu.group);
             onClose();
           }}
-          className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12.5px] font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/12 focus-visible:outline-none"
+          className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13px] font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/12 focus-visible:outline-none"
         >
           <ArrowUp
             className="size-3.5 shrink-0 text-text-on-dark-muted"
@@ -176,7 +176,7 @@ export function GroupContextMenu({
             onMoveDown(menu.group);
             onClose();
           }}
-          className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12.5px] font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/12 focus-visible:outline-none"
+          className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13px] font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/12 focus-visible:outline-none"
         >
           <ArrowDown
             className="size-3.5 shrink-0 text-text-on-dark-muted"

@@ -7,6 +7,7 @@ import {
   createExpenseAction,
   updateExpenseAction,
 } from "@/app/groups/expenses/actions";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import {
   CategoryChip,
   DateField,
@@ -84,6 +85,7 @@ export function ExpenseFormModal({
   const isEditing = Boolean(expenseToEdit);
   const amountInputId = useId();
   const router = useRouter();
+  const demo = useDemoMode();
 
   const allActiveMemberIds = useMemo(
     () => activeMembers.map((m) => m.userId),
@@ -352,17 +354,25 @@ export function ExpenseFormModal({
       onOptimisticAction(
         { type: "upsert_expense", expense: optimisticExpense },
         () =>
-          editTargetId
-            ? updateExpenseAction(editTargetId, groupId, payload)
-            : createExpenseAction(groupId, payload),
+          demo
+            ? editTargetId
+              ? demo.updateExpense(editTargetId, payload)
+              : demo.createExpense(groupId, payload)
+            : editTargetId
+              ? updateExpenseAction(editTargetId, groupId, payload)
+              : createExpenseAction(groupId, payload),
       );
       return;
     }
 
     startTransition(async () => {
-      const result = expenseToEdit
-        ? await updateExpenseAction(expenseToEdit.id, groupId, payload)
-        : await createExpenseAction(groupId, payload);
+      const result = demo
+        ? expenseToEdit
+          ? await demo.updateExpense(expenseToEdit.id, payload)
+          : await demo.createExpense(groupId, payload)
+        : expenseToEdit
+          ? await updateExpenseAction(expenseToEdit.id, groupId, payload)
+          : await createExpenseAction(groupId, payload);
 
       if (!result.ok) {
         if (result.code === "UNAUTHORIZED") {
@@ -391,8 +401,11 @@ export function ExpenseFormModal({
           >
             Enter Amount
           </label>
-          <div className="mt-1.5 flex items-baseline justify-center gap-2">
-            <span className="shrink-0 text-[22px] font-bold tracking-[-0.4px] text-text-secondary">
+          <label
+            htmlFor={amountInputId}
+            className="mt-1.5 inline-flex cursor-text items-baseline justify-center gap-2"
+          >
+            <span className="shrink-0 text-[22px] font-bold tracking-[-0.4px] text-white/75 select-none">
               PKR
             </span>
             <input
@@ -408,9 +421,9 @@ export function ExpenseFormModal({
               style={{
                 width: `${Math.max(4.5, (amountInput || "0.00").length + 0.5)}ch`,
               }}
-              className="min-w-[4.5ch] max-w-[11ch] bg-transparent text-left text-[32px] leading-[38px] font-bold tracking-[-0.8px] text-white tabular-nums placeholder:text-text-form-label focus:outline-none"
+              className="min-w-[4.5ch] max-w-[11ch] bg-transparent text-left text-[32px] leading-[38px] font-bold tracking-[-0.8px] text-white caret-white tabular-nums placeholder:text-white/55 focus:outline-none"
             />
-          </div>
+          </label>
           {amountErrorMessage ? (
             <p role="alert" className="mt-1.5 text-[12px] text-[#fda4af]">
               {amountErrorMessage}
@@ -539,7 +552,7 @@ export function ExpenseFormModal({
                       </span>
                     </span>
 
-                    <span className="inline-flex h-9 w-[156px] shrink-0 items-center justify-end rounded-full border border-border-navigation bg-white px-3 text-[13px] font-semibold whitespace-nowrap text-text-primary tabular-nums shadow-[0_1px_2px_rgba(17,17,17,0.03)] sm:w-[168px]">
+                    <span className="inline-flex h-9 w-auto shrink-0 items-center justify-end rounded-full border border-border-navigation bg-white px-3 text-[13px] font-semibold whitespace-nowrap text-text-primary tabular-nums shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
                       {formatPaisaToPkr(sharePaisa)}
                     </span>
                   </label>
@@ -605,7 +618,10 @@ export function ExpenseFormModal({
                       </span>
                     </label>
 
-                    <div className="flex h-9 w-[156px] shrink-0 items-center gap-1.5 rounded-full border border-border-navigation bg-white px-3 focus-within:border-background-dark sm:w-[168px]">
+                    <label
+                      htmlFor={inputId}
+                      className="inline-flex h-9 w-auto shrink-0 cursor-text items-center gap-1.5 rounded-full border border-border-navigation bg-white px-3 transition-colors hover:border-border-muted focus-within:border-background-dark"
+                    >
                       <span className="shrink-0 text-[12px] font-semibold whitespace-nowrap text-text-secondary select-none">
                         PKR
                       </span>
@@ -623,9 +639,12 @@ export function ExpenseFormModal({
                           }))
                         }
                         placeholder="0.00"
-                        className="w-full min-w-0 bg-transparent text-right text-[13px] font-semibold text-text-primary tabular-nums placeholder:text-text-on-dark-muted focus:outline-none"
+                        style={{
+                          width: `${Math.max(4.5, ((customAmounts[member.userId] ?? "") || "0.00").length + 0.5)}ch`,
+                        }}
+                        className="min-w-[4.5ch] max-w-[11ch] bg-transparent text-right text-[13px] font-semibold text-text-primary tabular-nums placeholder:text-text-on-dark-muted focus:outline-none"
                       />
-                    </div>
+                    </label>
                   </div>
                 );
               })}

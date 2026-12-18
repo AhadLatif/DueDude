@@ -1,5 +1,8 @@
 "use client";
 
+import { plusJakartaSans } from "./fonts";
+import "./globals.css";
+
 export default function GlobalError({
   reset,
 }: {
@@ -7,13 +10,13 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" className={plusJakartaSans.variable}>
       <body className="flex min-h-dvh items-center justify-center bg-background-dark p-6 font-sans text-white antialiased">
         <div className="w-full max-w-[420px] rounded-[28px] bg-white p-8 text-center text-text-primary shadow-2xl">
-          <p className="text-[11px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
+          <p className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
             DueDude Recovery
           </p>
-          <h1 className="mt-2 text-[22px] font-bold tracking-[-0.5px]">
+          <h1 className="mt-2 text-[24px] leading-[30px] font-bold tracking-[-0.6px]">
             Application temporarily unavailable
           </h1>
           <p className="mt-2 text-[13px] leading-[19px] text-text-secondary">

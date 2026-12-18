@@ -8,6 +8,7 @@ import {
   removeMemberAction,
   renameOfflineMemberAction,
 } from "@/app/groups/actions";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import {
   CompactButton,
   PrimaryButton,
@@ -70,6 +71,7 @@ export function GroupMembersTab({
   onSortOrderChange,
 }: GroupMembersTabProps) {
   const { toast } = useToast();
+  const demo = useDemoMode();
   const isOwner = currentUserRole === "owner";
 
   const [desktopSearchQuery, setDesktopSearchQuery] = useState("");
@@ -126,19 +128,50 @@ export function GroupMembersTab({
   } = useCopyInviteLink(inviteToken, appBaseUrl);
 
   async function handleCopyClick() {
+    if (demo) {
+      demo.openUpgradePrompt({
+        title: "Share Invite Links",
+        description:
+          "Create a free DueDude account to share live invite links so friends can join and split bills together.",
+      });
+      return;
+    }
     await handleCopyInvite();
     toast.info("Invite link copied", "Share it with friends to join this group.");
   }
 
   const [addOfflineState, addOfflineFormAction, isAddingOffline] =
-    useActionState(addOfflineMemberAction, INITIAL_ACTION_STATE);
+    useActionState(
+      async (prevState: GroupActionResult, formData: FormData) => {
+        if (demo) {
+          const rawName = formData.get("fullName");
+          return demo.addOfflineMember(
+            groupId,
+            typeof rawName === "string" ? rawName : "",
+          );
+        }
+        return addOfflineMemberAction(prevState, formData);
+      },
+      INITIAL_ACTION_STATE,
+    );
   useActionToast(addOfflineState, "Could not add member", () => {
     setOfflineNameInput("");
     setIsAddModalOpen(false);
   });
 
   const [renameState, renameFormAction, isRenaming] = useActionState(
-    renameOfflineMemberAction,
+    async (prevState: GroupActionResult, formData: FormData) => {
+      if (demo) {
+        const rawTarget = formData.get("targetUserId");
+        const rawName = formData.get("fullName");
+        return demo.renameOfflineMember(
+          groupId,
+          typeof rawTarget === "string" ? rawTarget : "",
+          typeof rawName === "string" ? rawName : "",
+        );
+      }
+      return renameOfflineMemberAction(prevState, formData);
+    },
     INITIAL_ACTION_STATE,
   );
   useActionToast(renameState, "Could not rename member", () => {
@@ -146,7 +179,16 @@ export function GroupMembersTab({
   });
 
   const [removeState, removeFormAction, isRemoving] = useActionState(
-    removeMemberAction,
+    async (prevState: GroupActionResult, formData: FormData) => {
+      if (demo) {
+        const rawTarget = formData.get("targetUserId");
+        return demo.removeMember(
+          groupId,
+          typeof rawTarget === "string" ? rawTarget : "",
+        );
+      }
+      return removeMemberAction(prevState, formData);
+    },
     INITIAL_ACTION_STATE,
   );
   useActionToast(removeState, "Could not remove member", () =>
@@ -160,7 +202,7 @@ export function GroupMembersTab({
         setOfflineNameInput("");
         setIsAddModalOpen(true);
       }}
-      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-background-dark px-3.5 text-[12.5px] font-semibold text-white shadow-[0px_2px_6px_rgba(0,0,0,0.12)] transition-colors hover:bg-surface-dark-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark sm:px-4"
+      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-background-dark px-3.5 text-[13px] font-semibold text-white shadow-[0px_2px_6px_rgba(0,0,0,0.12)] transition-colors hover:bg-surface-dark-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark sm:px-4"
     >
       <UserPlus className="size-3.5" aria-hidden="true" />
       <span>Add Member</span>
@@ -169,7 +211,7 @@ export function GroupMembersTab({
     <button
       type="button"
       onClick={handleCopyClick}
-      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border-navigation bg-white px-3.5 text-[12.5px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
+      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border-navigation bg-white px-3.5 text-[13px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
     >
       {copyStatus === "copied" ? (
         <Check className="size-3.5" aria-hidden="true" />
@@ -190,7 +232,6 @@ export function GroupMembersTab({
           hideControlsOnMobile
           title={`Active Members (${activeMembers.length})`}
           titleId="active-members-heading"
-          subtitle={`Net balances across everyone currently splitting bills in ${groupName}.`}
           searchValue={desktopSearchQuery}
           onSearchChange={setDesktopSearchQuery}
           searchPlaceholder="Search members..."
@@ -203,7 +244,7 @@ export function GroupMembersTab({
 
         {displayedMembers.length === 0 ? (
           <div className="rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-6 py-9 text-center">
-            <p className="text-[15px] font-bold text-text-primary">
+            <p className="text-[16px] leading-[22px] font-bold tracking-[-0.3px] text-text-primary">
               No matching members
             </p>
             <p className="mx-auto mt-1 max-w-[340px] text-[13px] text-text-secondary">
@@ -418,10 +459,10 @@ export function GroupMembersTab({
                   aria-hidden="true"
                 />
                 <span
-                  className="truncate text-[12.5px] font-medium text-text-primary"
-                  title={inviteUrl}
+                  className="truncate text-[13px] font-medium text-text-primary"
+                  title={demo ? "Sign up to generate a live invite link" : inviteUrl}
                 >
-                  {displayInviteUrl}
+                  {demo ? "Sign up to share a live invite link" : displayInviteUrl}
                 </span>
               </div>
 

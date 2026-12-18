@@ -3,13 +3,13 @@
 import { useMemo, useState, useTransition } from "react";
 import {
   ArrowRight,
-  CheckCircle2,
   Lock,
   Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
 import { softDeleteSettlementAction } from "@/app/groups/settlements/actions";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import {
   Badge,
   CompactButton,
@@ -68,6 +68,7 @@ export function GroupBalancesTab({
   sortOrder: externalSortOrder,
   onSortOrderChange,
 }: GroupBalancesTabProps) {
+  const demo = useDemoMode();
   const [desktopSearchQuery, setDesktopSearchQuery] = useState("");
   const [internalSortOrder, setInternalSortOrder] =
     useState<ListSortOrder>("newest");
@@ -137,13 +138,18 @@ export function GroupBalancesTab({
           settlementId: targetId,
           deletedByName: actorName,
         },
-        () => softDeleteSettlementAction(targetId, groupId),
+        () =>
+          demo
+            ? demo.softDeleteSettlement(targetId)
+            : softDeleteSettlementAction(targetId, groupId),
       );
       return;
     }
 
     startUndoTransition(async () => {
-      const res = await softDeleteSettlementAction(undoTarget.id, groupId);
+      const res = demo
+        ? await demo.softDeleteSettlement(undoTarget.id)
+        : await softDeleteSettlementAction(undoTarget.id, groupId);
       if (!res.ok) {
         setUndoError(res.message ?? "Could not undo settlement.");
         return;
@@ -151,11 +157,6 @@ export function GroupBalancesTab({
       setUndoTarget(null);
     });
   }
-
-  const transfersCountLabel =
-    simplifiedTransfers.length === 1
-      ? "1 transfer"
-      : `${simplifiedTransfers.length} transfers`;
 
   const visibleTransfers = useMemo(() => {
     if (!resolvedSearchQuery.trim()) return simplifiedTransfers;
@@ -214,19 +215,12 @@ export function GroupBalancesTab({
             className="flex flex-col gap-3"
           >
             <div className="flex min-h-8 items-center justify-between gap-3">
-            <div className="flex items-baseline gap-2.5">
-              <h2
-                id="settle-up-heading"
-                className="text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-text-primary"
-              >
-                Settle Up
-              </h2>
-              <span className="text-[12px] font-medium text-text-secondary tabular-nums">
-                {simplifiedTransfers.length > 0
-                  ? transfersCountLabel
-                  : "All settled"}
-              </span>
-            </div>
+            <h2
+              id="settle-up-heading"
+              className="text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-text-primary"
+            >
+              Settle Up
+            </h2>
 
             {activeMembers.length >= 2 ? (
               <button
@@ -240,26 +234,9 @@ export function GroupBalancesTab({
             ) : null}
           </div>
 
-          {simplifiedTransfers.length === 0 ? (
-            <div className="flex items-center gap-3 rounded-[18px] border border-status-settled-border/80 bg-[#f0fdf4]/70 px-4 py-3.5">
-              <span
-                aria-hidden="true"
-                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-status-settled-bg text-status-settled-text"
-              >
-                <CheckCircle2 className="size-4.5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[14px] font-semibold text-text-primary">
-                  All group balances are settled
-                </p>
-                <p className="text-[12px] text-text-form-label">
-                  Every member is currently at PKR 0.00.
-                </p>
-              </div>
-            </div>
-          ) : visibleTransfers.length === 0 ? (
+          {simplifiedTransfers.length === 0 ? null : visibleTransfers.length === 0 ? (
             <div className="rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-5 py-6 text-center">
-              <p className="text-[13.5px] font-semibold text-text-primary">
+              <p className="text-[14px] font-semibold text-text-primary">
                 No matching transfers for &ldquo;{resolvedSearchQuery}&rdquo;
               </p>
             </div>
@@ -331,7 +308,7 @@ export function GroupBalancesTab({
             <div className="flex items-baseline justify-between gap-3">
               <h2
                 id="recorded-settlements-heading"
-                className="text-[15px] leading-[20px] font-bold tracking-[-0.25px] text-text-primary"
+                className="text-[16px] leading-[22px] font-bold tracking-[-0.3px] text-text-primary"
               >
                 Recent Settlements ({activeSettlements.length})
               </h2>
@@ -427,14 +404,11 @@ export function GroupBalancesTab({
           >
             Member Balances
           </h2>
-          <span className="text-[12px] font-medium text-text-secondary">
-            {activeMembers.length} active
-          </span>
         </div>
 
         {visibleMembers.length === 0 ? (
           <div className="rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-5 py-7 text-center">
-            <p className="text-[13.5px] font-semibold text-text-primary">
+            <p className="text-[14px] font-semibold text-text-primary">
               No matching member balances
             </p>
           </div>

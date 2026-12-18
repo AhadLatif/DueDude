@@ -12,6 +12,7 @@ import {
   createGroupAction,
   type GroupActionResult,
 } from "@/app/groups/actions";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import {
   PrimaryButton,
   SheetModal,
@@ -47,10 +48,25 @@ const INITIAL_ACTION_STATE: GroupActionResult = { status: "idle" };
 // the sidebar, mobile header, empty state, and bottom dock all open the same dialog instances.
 export function DashboardModalProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const demo = useDemoMode();
   const [activeModal, setActiveModal] = useState<ActiveDashboardModal>(null);
 
   const [createState, createFormAction, isCreating] = useActionState(
-    createGroupAction,
+    async (prevState: GroupActionResult, formData: FormData) => {
+      if (demo) {
+        const rawName = formData.get("name");
+        const rawDesc = formData.get("description");
+        const result = await demo.createGroup(
+          typeof rawName === "string" ? rawName : "",
+          typeof rawDesc === "string" ? rawDesc : "",
+        );
+        if (result.status === "success") {
+          setActiveModal(null);
+        }
+        return result;
+      }
+      return createGroupAction(prevState, formData);
+    },
     INITIAL_ACTION_STATE,
   );
   useActionToast(createState, "Could not create group");
@@ -85,6 +101,14 @@ export function DashboardModalProvider({ children }: { children: ReactNode }) {
       value={{
         openNewGroup: () => setActiveModal("new-group"),
         openJoinLink: () => {
+          if (demo) {
+            demo.openUpgradePrompt({
+              title: "Join via Invite Link",
+              description:
+                "Create a free DueDude account to join collaborative groups with roommates or friends.",
+            });
+            return;
+          }
           setInviteError(undefined);
           setActiveModal("join-link");
         },

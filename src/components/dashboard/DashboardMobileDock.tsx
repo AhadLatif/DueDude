@@ -1,20 +1,28 @@
 "use client";
 
-import { MobileBottomNav } from "@/components/ui";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
+import { useRegisterMobileNavAction } from "@/components/ui/MobileNavProvider";
 import { useDashboardModals } from "./DashboardModalContext";
 
-// Mobile bottom navigation for `/dashboard`—links to Groups on the left, opens the New Group
-// sheet from the center `+` button, and navigates to `/profile` on the right.
+// Registers the dashboard center `+` button (Create new group) and demo account prompt with
+// the persistent root-level MobileBottomNav without remounting the bottom bar on navigation.
 export function DashboardMobileDock() {
   const { openNewGroup } = useDashboardModals();
+  const demo = useDemoMode();
 
-  return (
-    <MobileBottomNav
-      activeTab="groups"
-      primaryActionLabel="Create new group"
-      primaryActionTitle="Create new group"
-      onPrimaryAction={openNewGroup}
-      accountHref="/profile"
-    />
-  );
+  useRegisterMobileNavAction({
+    primaryActionLabel: "Create new group",
+    primaryActionTitle: "Create new group",
+    onPrimaryAction: openNewGroup,
+    onAccountClick: demo
+      ? () =>
+          demo.openUpgradePrompt({
+            title: "Save & Sync Your Account",
+            description:
+              "Create a free DueDude account to save groups in the cloud and access them from any device.",
+          })
+      : undefined,
+  });
+
+  return null;
 }

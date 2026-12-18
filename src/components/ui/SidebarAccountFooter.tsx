@@ -2,8 +2,15 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronsUpDown, Settings } from "lucide-react";
+import {
+  ChevronsUpDown,
+  LogIn,
+  RotateCcw,
+  Settings,
+  UserPlus,
+} from "lucide-react";
 import { logoutAction } from "@/app/auth/actions";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import { cn } from "@/lib/cn";
 import { LogoutSubmitButton } from "./LogoutSubmitButton";
 
@@ -26,6 +33,7 @@ export function SidebarAccountFooter({
   active = false,
   collapsed = false,
 }: SidebarAccountFooterProps) {
+  const demo = useDemoMode();
   const popoverId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -196,7 +204,7 @@ export function SidebarAccountFooter({
                 {displayName}
               </span>
               <span
-                className="mt-0.5 block truncate text-[11.5px] leading-[15px] text-text-on-dark-muted"
+                className="mt-0.5 block truncate text-[12px] leading-[16px] text-text-on-dark-muted"
                 title={email}
               >
                 {email}
@@ -222,30 +230,75 @@ export function SidebarAccountFooter({
           <p className="truncate text-[13px] font-semibold text-white">
             {displayName}
           </p>
-          <p className="truncate text-[11.5px] text-text-on-dark-muted">
+          <p className="truncate text-[12px] text-text-on-dark-muted">
             {email}
           </p>
         </div>
 
-        <div className="flex flex-col gap-0.5 py-0.5">
-          <Link
-            href="/profile"
-            onClick={() => closePopover(false)}
-            className="flex min-h-10 items-center gap-2.5 rounded-[12px] px-3 py-2 text-[13px] font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/10 focus-visible:outline-none"
-          >
-            <Settings
-              className="size-4 shrink-0 text-text-on-dark-muted"
-              aria-hidden="true"
-            />
-            <span>Account settings</span>
-          </Link>
-        </div>
+        {demo ? (
+          <>
+            <div className="flex flex-col gap-0.5 py-0.5">
+              <Link
+                href="/signup"
+                onClick={() => closePopover(false)}
+                className="flex min-h-10 items-center gap-2.5 rounded-[12px] px-3 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none"
+              >
+                <UserPlus
+                  className="size-4 shrink-0 text-status-active"
+                  aria-hidden="true"
+                />
+                <span>Create Free Account</span>
+              </Link>
+              <Link
+                href="/login"
+                onClick={() => closePopover(false)}
+                className="flex min-h-10 items-center gap-2.5 rounded-[12px] px-3 py-2 text-[13px] font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/10 focus-visible:outline-none"
+              >
+                <LogIn
+                  className="size-4 shrink-0 text-text-on-dark-muted"
+                  aria-hidden="true"
+                />
+                <span>Log In</span>
+              </Link>
+            </div>
 
-        <hr className="my-1 border-white/10" />
+            <hr className="my-1 border-white/10" />
 
-        <form action={logoutAction}>
-          <LogoutSubmitButton variant="menu-item" />
-        </form>
+            <button
+              type="button"
+              onClick={() => {
+                closePopover(false);
+                demo.resetDemo();
+              }}
+              className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[13px] font-medium text-text-on-dark-muted transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/10 focus-visible:outline-none"
+            >
+              <RotateCcw className="size-4 shrink-0" aria-hidden="true" />
+              <span>Reset demo data</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="flex flex-col gap-0.5 py-0.5">
+              <Link
+                href="/profile"
+                onClick={() => closePopover(false)}
+                className="flex min-h-10 items-center gap-2.5 rounded-[12px] px-3 py-2 text-[13px] font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/10 focus-visible:outline-none"
+              >
+                <Settings
+                  className="size-4 shrink-0 text-text-on-dark-muted"
+                  aria-hidden="true"
+                />
+                <span>Account settings</span>
+              </Link>
+            </div>
+
+            <hr className="my-1 border-white/10" />
+
+            <form action={logoutAction}>
+              <LogoutSubmitButton variant="menu-item" />
+            </form>
+          </>
+        )}
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import {
   createSettlementAction,
   rerecordSettlementAction,
 } from "@/app/groups/settlements/actions";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import {
   DateField,
   PrimaryButton,
@@ -69,7 +70,37 @@ export function SettleUpModal({
 }: SettleUpModalProps) {
   const amountInputId = useId();
   const router = useRouter();
-  const isCustomMode = !prefilledTransfer && !rerecordTarget;
+  const demo = useDemoMode();
+
+  // Freeze display-driving props while closing so clearing `prefilledTransfer` / `rerecordTarget`
+  // or applying optimistic balance updates never injects extra rows or overpayment warnings mid-exit.
+  const [displaySnapshot, setDisplaySnapshot] = useState(() => ({
+    isCustomMode: !prefilledTransfer && !rerecordTarget,
+    rerecordTarget,
+    netBalances,
+    simplifiedTransfers,
+  }));
+
+  const liveIsCustomMode = !prefilledTransfer && !rerecordTarget;
+  if (
+    open &&
+    (displaySnapshot.isCustomMode !== liveIsCustomMode ||
+      displaySnapshot.rerecordTarget !== rerecordTarget ||
+      displaySnapshot.netBalances !== netBalances ||
+      displaySnapshot.simplifiedTransfers !== simplifiedTransfers)
+  ) {
+    setDisplaySnapshot({
+      isCustomMode: liveIsCustomMode,
+      rerecordTarget,
+      netBalances,
+      simplifiedTransfers,
+    });
+  }
+
+  const isCustomMode = displaySnapshot.isCustomMode;
+  const activeRerecordTarget = displaySnapshot.rerecordTarget;
+  const activeNetBalances = displaySnapshot.netBalances;
+  const activeSimplifiedTransfers = displaySnapshot.simplifiedTransfers;
 
   const [submissionId, setSubmissionId] = useState(() => createClientUuid());
   const [paidBy, setPaidBy] = useState("");
@@ -158,24 +189,34 @@ export function SettleUpModal({
     if (!paidBy || !paidTo || paidBy === paidTo) return 0;
 
     // When fixing an existing settlement (rerecordTarget), simulate removing its old amount first.
-    if (rerecordTarget) {
+    if (activeRerecordTarget) {
       const basePayerNet =
-        (netBalances[paidBy] ?? 0) -
-        (rerecordTarget.paidBy === paidBy ? rerecordTarget.amountPaisa : 0) +
-        (rerecordTarget.paidTo === paidBy ? rerecordTarget.amountPaisa : 0);
+        (activeNetBalances[paidBy] ?? 0) -
+        (activeRerecordTarget.paidBy === paidBy
+          ? activeRerecordTarget.amountPaisa
+          : 0) +
+        (activeRerecordTarget.paidTo === paidBy
+          ? activeRerecordTarget.amountPaisa
+          : 0);
       return basePayerNet < 0 ? Math.abs(basePayerNet) : 0;
     }
 
-    const matchingSuggestion = simplifiedTransfers.find(
+    const matchingSuggestion = activeSimplifiedTransfers.find(
       (t) => t.from === paidBy && t.to === paidTo,
     );
     if (matchingSuggestion) {
       return matchingSuggestion.amountPaisa;
     }
 
-    const payerNet = netBalances[paidBy] ?? 0;
+    const payerNet = activeNetBalances[paidBy] ?? 0;
     return payerNet < 0 ? Math.abs(payerNet) : 0;
-  }, [paidBy, paidTo, netBalances, simplifiedTransfers, rerecordTarget]);
+  }, [
+    paidBy,
+    paidTo,
+    activeNetBalances,
+    activeSimplifiedTransfers,
+    activeRerecordTarget,
+  ]);
 
   const remainingAfterPaisa =
     enteredPaisa !== null ? expectedOwedPaisa - enteredPaisa : expectedOwedPaisa;
@@ -236,21 +277,31 @@ export function SettleUpModal({
             replacement: optimisticSettlement,
             deletedByName: actorName,
           },
-          () => rerecordSettlementAction(oldId, groupId, payload),
+          () =>
+            demo
+              ? demo.rerecordSettlement(oldId, payload)
+              : rerecordSettlementAction(oldId, groupId, payload),
         );
       } else {
         onOptimisticAction(
           { type: "create_settlement", settlement: optimisticSettlement },
-          () => createSettlementAction(groupId, payload),
+          () =>
+            demo
+              ? demo.createSettlement(groupId, payload)
+              : createSettlementAction(groupId, payload),
         );
       }
       return;
     }
 
     startTransition(async () => {
-      const res = rerecordTarget
-        ? await rerecordSettlementAction(rerecordTarget.id, groupId, payload)
-        : await createSettlementAction(groupId, payload);
+      const res = demo
+        ? rerecordTarget
+          ? await demo.rerecordSettlement(rerecordTarget.id, payload)
+          : await demo.createSettlement(groupId, payload)
+        : rerecordTarget
+          ? await rerecordSettlementAction(rerecordTarget.id, groupId, payload)
+          : await createSettlementAction(groupId, payload);
 
       if (!res.ok) {
         if (res.code === "UNAUTHORIZED") {
@@ -276,7 +327,7 @@ export function SettleUpModal({
     <SheetModal
       open={open}
       onClose={onClose}
-      title={rerecordTarget ? "Fix Settlement" : "Settle Up"}
+      title={activeRerecordTarget ? "Fix Settlement" : "Settle Up"}
       preventBackdropClose={isPending}
       headerContent={
         <div className="flex flex-col items-center pb-1 text-center">
@@ -301,8 +352,11 @@ export function SettleUpModal({
           >
             Enter Settlement Amount
           </label>
-          <div className="mt-1.5 flex items-baseline justify-center gap-2">
-            <span className="shrink-0 text-[22px] font-bold tracking-[-0.4px] text-text-secondary">
+          <label
+            htmlFor={amountInputId}
+            className="mt-1.5 inline-flex cursor-text items-baseline justify-center gap-2"
+          >
+            <span className="shrink-0 text-[22px] font-bold tracking-[-0.4px] text-white/75 select-none">
               PKR
             </span>
             <input
@@ -318,9 +372,9 @@ export function SettleUpModal({
               style={{
                 width: `${Math.max(4.5, (amountInput || "0.00").length + 0.5)}ch`,
               }}
-              className="min-w-[4.5ch] max-w-[11ch] bg-transparent text-left text-[32px] leading-[38px] font-bold tracking-[-0.8px] text-white tabular-nums placeholder:text-text-form-label focus:outline-none"
+              className="min-w-[4.5ch] max-w-[11ch] bg-transparent text-left text-[32px] leading-[38px] font-bold tracking-[-0.8px] text-white caret-white tabular-nums placeholder:text-white/55 focus:outline-none"
             />
-          </div>
+          </label>
           {amountErrorMessage ? (
             <p role="alert" className="mt-1.5 text-[12px] text-[#fda4af]">
               {amountErrorMessage}
@@ -437,7 +491,7 @@ export function SettleUpModal({
           disabled={!canSubmit}
           loading={isPending}
         >
-          {rerecordTarget ? "Save Corrected Payment" : "Record Payment"}
+          {activeRerecordTarget ? "Save Corrected Payment" : "Record Payment"}
         </PrimaryButton>
       </form>
     </SheetModal>

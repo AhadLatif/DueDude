@@ -1,24 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
 import { VercelTelemetry } from "@/components/observability/VercelTelemetry";
+import { MobileNavProvider } from "@/components/ui/MobileNavProvider";
 import { ToastProvider } from "@/components/ui/ToastProvider";
+import { plusJakartaSans } from "./fonts";
 import "./globals.css";
-
-const inter = localFont({
-  src: "./fonts/inter-latin.woff2",
-  weight: "100 900",
-  style: "normal",
-  display: "swap",
-  variable: "--font-inter",
-});
-
-const spaceGrotesk = localFont({
-  src: "./fonts/space-grotesk-latin.woff2",
-  weight: "600 700",
-  style: "normal",
-  display: "swap",
-  variable: "--font-brand",
-});
 
 const APP_METADATA_BASE = (() => {
   const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
@@ -74,9 +59,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
+    <html lang="en" className={plusJakartaSans.variable}>
       <body className="min-h-dvh font-sans antialiased">
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <MobileNavProvider>{children}</MobileNavProvider>
+        </ToastProvider>
         <VercelTelemetry />
       </body>
     </html>

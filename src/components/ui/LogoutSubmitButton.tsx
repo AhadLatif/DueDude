@@ -52,7 +52,7 @@ export function LogoutSubmitButton({
         aria-busy={pending}
         onClick={() => clearWorkspaceNavStore()}
         className={cn(
-          "inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-border-navigation bg-white px-4 text-[12.5px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none disabled:cursor-wait disabled:opacity-70",
+          "inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-border-navigation bg-white px-4 text-[13px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none disabled:cursor-wait disabled:opacity-70",
           className,
         )}
       >

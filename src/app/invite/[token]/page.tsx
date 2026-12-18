@@ -73,7 +73,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
             <p className="mt-5 text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
               You&apos;ve been invited to join
             </p>
-            <h2 className="mt-1.5 text-[26px] leading-[32px] font-bold tracking-[-0.65px] text-text-primary">
+            <h2 className="mt-1.5 text-[24px] leading-[30px] font-bold tracking-[-0.6px] text-text-primary">
               {preview.name}
             </h2>
             {preview.description ? (

@@ -222,7 +222,7 @@ export function SheetModal({
 
           <h1
             id={titleId}
-            className="px-11 text-center text-[16px] leading-[22px] font-semibold tracking-[-0.2px] text-white"
+            className="px-11 text-center text-[16px] leading-[22px] font-bold tracking-[-0.3px] text-white"
           >
             {title}
           </h1>

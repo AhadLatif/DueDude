@@ -26,6 +26,7 @@ import {
   rotateInviteTokenAction,
   updateGroupInfoAction,
 } from "@/app/groups/actions";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import {
   CompactButton,
   PrimaryButton,
@@ -73,6 +74,7 @@ export function GroupSettingsTab({
   canDeleteGroup,
 }: GroupSettingsTabProps) {
   const { toast } = useToast();
+  const demo = useDemoMode();
   const isOwner = currentUserRole === "owner";
 
   const sectionTabs = useMemo<ReadonlyArray<SettingsSectionTabItem>>(() => {
@@ -100,7 +102,18 @@ export function GroupSettingsTab({
   }, [groupName, groupDescription]);
 
   const [infoState, infoFormAction, isUpdatingInfo] = useActionState(
-    updateGroupInfoAction,
+    async (prevState: GroupActionResult, formData: FormData) => {
+      if (demo) {
+        const rawName = formData.get("name");
+        const rawDesc = formData.get("description");
+        return demo.updateGroupInfo(
+          groupId,
+          typeof rawName === "string" ? rawName : "",
+          typeof rawDesc === "string" ? rawDesc : "",
+        );
+      }
+      return updateGroupInfoAction(prevState, formData);
+    },
     INITIAL_ACTION_STATE,
   );
   useActionToast(infoState, "Could not update group");
@@ -114,6 +127,14 @@ export function GroupSettingsTab({
   } = useCopyInviteLink(inviteToken, appBaseUrl);
 
   async function handleCopyClick() {
+    if (demo) {
+      demo.openUpgradePrompt({
+        title: "Shareable Invite Links",
+        description:
+          "Create a free DueDude account to generate real invite links and collaborate with roommates or trip friends.",
+      });
+      return;
+    }
     await handleCopyInvite();
     toast.info("Invite link copied", "Share it with group members to join.");
   }
@@ -124,19 +145,46 @@ export function GroupSettingsTab({
 
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
   const [leaveState, leaveFormAction, isLeaving] = useActionState(
-    leaveGroupAction,
+    async (prevState: GroupActionResult, formData: FormData) => {
+      if (demo) {
+        const result = await demo.leaveGroup(groupId);
+        if (result.status === "success") {
+          setIsLeaveOpen(false);
+        }
+        return result;
+      }
+      return leaveGroupAction(prevState, formData);
+    },
     INITIAL_ACTION_STATE,
   );
   useActionToast(leaveState, "Could not leave group");
 
   const [isDeleteGroupOpen, setIsDeleteGroupOpen] = useState(false);
   const [deleteState, deleteFormAction, isDeletingGroup] = useActionState(
-    deleteGroupAction,
+    async (prevState: GroupActionResult, formData: FormData) => {
+      if (demo) {
+        const result = await demo.deleteGroup(groupId);
+        if (result.status === "success") {
+          setIsDeleteGroupOpen(false);
+        }
+        return result;
+      }
+      return deleteGroupAction(prevState, formData);
+    },
     INITIAL_ACTION_STATE,
   );
   useActionToast(deleteState, "Could not delete group");
 
   function handleConfirmResetLink() {
+    if (demo) {
+      setIsResetOpen(false);
+      demo.openUpgradePrompt({
+        title: "Rotate Invite Links",
+        description:
+          "Create a free DueDude account to share and rotate live invite links for collaborative groups.",
+      });
+      return;
+    }
     setResetMessage(null);
     startResetTransition(async () => {
       const res = await rotateInviteTokenAction(groupId);
@@ -266,13 +314,19 @@ export function GroupSettingsTab({
         title="Invite Link & Access"
         icon={<Link2 className="size-4" />}
         badge={
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-status-settled-bg px-2.5 py-0.5 text-[11px] font-semibold text-status-settled-text">
-            <span
-              aria-hidden="true"
-              className="size-1.5 rounded-full bg-status-active"
-            />
-            <span>Active</span>
-          </span>
+          demo ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-navigation px-2.5 py-0.5 text-[11px] font-semibold text-text-secondary">
+              <span>Account required</span>
+            </span>
+          ) : (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-status-settled-bg px-2.5 py-0.5 text-[11px] font-semibold text-status-settled-text">
+              <span
+                aria-hidden="true"
+                className="size-1.5 rounded-full bg-status-active"
+              />
+              <span>Active</span>
+            </span>
+          )
         }
         description={
           <>
@@ -293,9 +347,9 @@ export function GroupSettingsTab({
             />
             <span
               className="truncate text-[13px] font-medium text-text-primary"
-              title={inviteUrl}
+              title={demo ? "Sign up to generate a live invite link" : inviteUrl}
             >
-              {displayInviteUrl}
+              {demo ? "Sign up to generate a live invite link" : displayInviteUrl}
             </span>
           </div>
 
@@ -328,17 +382,25 @@ export function GroupSettingsTab({
 
         {isOwner ? (
           <div className="flex flex-col gap-3 rounded-[16px] border border-border-navigation bg-surface-subtle/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <span className="text-[12.5px] leading-[18px] text-text-secondary">
+            <span className="text-[13px] leading-[19px] text-text-secondary">
               Rotating the invite token immediately invalidates previously
               shared links.
             </span>
             <button
               type="button"
               onClick={() => {
+                if (demo) {
+                  demo.openUpgradePrompt({
+                    title: "Rotate Invite Links",
+                    description:
+                      "Create a free DueDude account to share and rotate live invite links for collaborative groups.",
+                  });
+                  return;
+                }
                 setResetMessage(null);
                 setIsResetOpen(true);
               }}
-              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-navigation bg-white px-4 text-[12.5px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
+              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border-navigation bg-white px-4 text-[13px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
             >
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>Reset Link</span>
@@ -349,7 +411,7 @@ export function GroupSettingsTab({
         {resetMessage ? (
           <p
             role="status"
-            className="rounded-[12px] bg-status-settled-bg px-3.5 py-2.5 text-[12.5px] font-medium text-status-settled-text"
+            className="rounded-[12px] bg-status-settled-bg px-3.5 py-2.5 text-[13px] font-medium text-status-settled-text"
           >
             {resetMessage}
           </p>
@@ -366,12 +428,12 @@ export function GroupSettingsTab({
       >
         <div className="flex flex-col gap-3.5 rounded-[16px] border border-border-navigation bg-surface-subtle p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-[13.5px] font-semibold text-text-primary">
+            <p className="text-[14px] font-semibold text-text-primary">
               {canCurrentUserLeave
                 ? "Ready to leave group"
                 : "Cannot leave group yet"}
             </p>
-            <p className="mt-0.5 text-[12.5px] leading-[18px] text-text-secondary">
+            <p className="mt-0.5 text-[13px] leading-[19px] text-text-secondary">
               {canCurrentUserLeave
                 ? "Your personal balance is settled at PKR 0.00."
                 : currentUserNetPaisa === 0
@@ -404,7 +466,7 @@ export function GroupSettingsTab({
         >
           <div className="flex flex-col gap-3.5 rounded-[16px] border border-status-owes-border/70 bg-status-owes-bg/25 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-text-primary">
+              <div className="flex items-center gap-1.5 text-[14px] font-semibold text-text-primary">
                 {canDeleteGroup ? (
                   <CheckCircle2
                     className="size-4 shrink-0 text-status-settled-text"
@@ -413,7 +475,7 @@ export function GroupSettingsTab({
                 ) : null}
                 <span>Delete {groupName}</span>
               </div>
-              <p className="mt-0.5 text-[12.5px] leading-[18px] text-text-secondary">
+              <p className="mt-0.5 text-[13px] leading-[19px] text-text-secondary">
                 {canDeleteGroup
                   ? "All group members are settled at PKR 0.00. Deletion cannot be undone."
                   : "All active members (including offline participants) must settle to PKR 0.00 before deletion."}

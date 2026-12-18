@@ -10,18 +10,18 @@ import {
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowLeft, Plus, Settings, X } from "lucide-react";
+import { DemoBanner } from "@/components/demo/DemoBanner";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import { DesktopTwoLevelSidebar } from "@/components/layout/DesktopTwoLevelSidebar";
 import {
-  Badge,
-  MobileBottomNav,
   NavigationLink,
   SearchInput,
   SortFilterControl,
   useToast,
   WorkspaceShell,
 } from "@/components/ui";
+import { useRegisterMobileNavAction } from "@/components/ui/MobileNavProvider";
 import { cn } from "@/lib/cn";
-import { formatShortTimestamp } from "@/lib/dates";
 import type { SidebarGroupItem } from "@/lib/groups/dashboard-queries";
 import type {
   GroupExpenseItem,
@@ -85,6 +85,8 @@ export function GroupWorkspaceClient({
   appBaseUrl,
 }: GroupWorkspaceClientProps) {
   const router = useRouter();
+  const demo = useDemoMode();
+  const dashboardHref = demo ? demo.dashboardHref : "/dashboard";
   const [optimisticWorkspace, addOptimistic] = useOptimistic(
     workspace,
     applyWorkspaceOptimisticMutation,
@@ -135,6 +137,20 @@ export function GroupWorkspaceClient({
     setEditingExpense(expense);
     setIsAddExpenseOpen(true);
   }
+
+  useRegisterMobileNavAction({
+    primaryActionLabel: "Add expense",
+    primaryActionTitle: "Add expense",
+    onPrimaryAction: () => openExpenseModal(),
+    onAccountClick: demo
+      ? () =>
+          demo.openUpgradePrompt({
+            title: "Save & Sync Your Account",
+            description:
+              "Create a free DueDude account to save groups in the cloud and collaborate across devices.",
+          })
+      : undefined,
+  });
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -216,8 +232,6 @@ export function GroupWorkspaceClient({
     });
   };
 
-  const createdDateLabel = formatShortTimestamp(group.createdAt);
-
   function handleSelectTab(nextTab: GroupTabKey) {
     setActiveTab(nextTab);
     setMobileSearchQuery("");
@@ -283,6 +297,7 @@ export function GroupWorkspaceClient({
 
   const mobileHeader = isSettingsView ? (
     <div className="mx-auto w-full max-w-[760px] px-5 pt-5 pb-5 md:px-8 md:pt-7">
+      <DemoBanner tone="dark" className="mb-3" />
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -294,7 +309,7 @@ export function GroupWorkspaceClient({
         </button>
 
         <div className="min-w-0 text-center">
-          <h1 className="truncate text-[17px] leading-[22px] font-bold tracking-[-0.4px] text-white">
+          <h1 className="truncate text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-white">
             Group Settings
           </h1>
           <p className="mt-0.5 truncate text-[12px] text-text-on-dark-muted">
@@ -308,9 +323,10 @@ export function GroupWorkspaceClient({
     </div>
   ) : (
     <div className="mx-auto w-full max-w-[760px] px-5 pt-5 pb-6 md:px-8 md:pt-7">
+      <DemoBanner tone="dark" className="mb-3" />
       <div className="flex items-center justify-between gap-3">
         <NavigationLink
-          href="/dashboard"
+          href={dashboardHref}
           aria-label="Back to Groups"
           className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/10 text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
@@ -319,7 +335,7 @@ export function GroupWorkspaceClient({
 
         <div className="min-w-0 text-center">
           <div className="flex items-center justify-center gap-1.5">
-            <h1 className="truncate text-[17px] leading-[22px] font-bold tracking-[-0.4px] text-white">
+            <h1 className="truncate text-[17px] leading-[22px] font-bold tracking-[-0.35px] text-white">
               {group.name}
             </h1>
             <span
@@ -327,9 +343,6 @@ export function GroupWorkspaceClient({
               className="size-2 shrink-0 rounded-full bg-status-active"
             />
           </div>
-          <p className="mt-0.5 text-[11px] leading-[15px] text-text-on-dark-muted">
-            Created {createdDateLabel} · Active
-          </p>
         </div>
 
         <button
@@ -403,23 +416,14 @@ export function GroupWorkspaceClient({
     <WorkspaceShell
       desktopSidebar={desktopSidebar}
       mobileHeader={mobileHeader}
-      mobileFooter={
-        <MobileBottomNav
-          activeTab="groups"
-          groupsHref="/dashboard"
-          primaryActionLabel="Add expense"
-          primaryActionTitle="Add expense"
-          onPrimaryAction={() => openExpenseModal()}
-          accountHref="/profile"
-        />
-      }
     >
+      <DemoBanner tone="light" className="mb-4 hidden lg:flex" />
       {/* Desktop Header */}
       {isSettingsView ? (
         <div className="hidden items-end justify-between gap-6 border-b border-border-navigation pb-5 lg:flex">
           <div className="min-w-0">
-            <p className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
-              {group.name} · Created {createdDateLabel}
+            <p className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
+              {group.name}
             </p>
             <h1 className="mt-1 truncate text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
               Group Settings
@@ -429,7 +433,7 @@ export function GroupWorkspaceClient({
           <button
             type="button"
             onClick={() => handleSelectTab("balances")}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border-navigation bg-white px-4 text-[12.5px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border-navigation bg-white px-4 text-[13px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             <span>Back to Balances</span>
@@ -437,27 +441,10 @@ export function GroupWorkspaceClient({
         </div>
       ) : (
         <div className="hidden lg:block">
-          <div className="flex items-end justify-between gap-6 border-b border-border-navigation pb-6">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
-                  Group Workspace · Created {createdDateLabel}
-                </span>
-                <Badge kind="settled">
-                  {optimisticWorkspace.currentUserRole === "owner"
-                    ? "Owner"
-                    : "Member"}
-                </Badge>
-              </div>
-              <h1 className="mt-1 truncate text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
-                {group.name}
-              </h1>
-              {group.description ? (
-                <p className="mt-1 text-[13px] text-text-secondary">
-                  {group.description}
-                </p>
-              ) : null}
-            </div>
+          <div className="flex items-center justify-between gap-6 border-b border-border-navigation pb-5">
+            <h1 className="min-w-0 truncate text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
+              {group.name}
+            </h1>
 
             <button
               type="button"
@@ -510,7 +497,7 @@ export function GroupWorkspaceClient({
               >
                 {getNetVerdictTitle(userNetPaisa)}
               </span>
-              <p className="text-[26px] leading-[32px] font-bold tracking-[-0.6px] tabular-nums">
+              <p className="text-[28px] leading-[34px] font-bold tracking-[-0.6px] tabular-nums">
                 {formatSignedPaisaToPkr(userNetPaisa)}
               </p>
             </div>
@@ -519,7 +506,7 @@ export function GroupWorkspaceClient({
               <span className="text-[11px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
                 Group Unpaid
               </span>
-              <p className="text-[26px] leading-[32px] font-bold tracking-[-0.6px] text-text-primary tabular-nums">
+              <p className="text-[28px] leading-[34px] font-bold tracking-[-0.6px] text-text-primary tabular-nums">
                 {formatPaisaToPkr(groupUnpaidPaisa)}
               </p>
             </div>
@@ -530,7 +517,7 @@ export function GroupWorkspaceClient({
       {/* Group Views */}
       <div
         className={cn(
-          "flex flex-1 flex-col gap-4 lg:gap-6",
+          "flex flex-1 flex-col gap-3 lg:gap-6",
           isSettingsView ? "lg:mt-6" : "lg:mt-7",
         )}
       >
@@ -613,7 +600,11 @@ export function GroupWorkspaceClient({
           </div>
         ) : null}
 
-        <div aria-live="assertive" aria-atomic="true">
+        <div
+          aria-live="assertive"
+          aria-atomic="true"
+          className={syncError ? undefined : "sr-only"}
+        >
           {syncError ? (
             <div
               role="alert"

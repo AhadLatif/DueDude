@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { updateGroupPinAction } from "@/app/groups/actions";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import { useToast } from "@/components/ui";
 import { safeNextPath } from "@/lib/auth/safe-next";
 import type { SidebarGroupItem } from "@/lib/groups/dashboard-queries";
@@ -32,6 +33,7 @@ export function usePinnedGroups(
   userId?: string,
 ) {
   const router = useRouter();
+  const demo = useDemoMode();
   const { toast } = useToast();
 
   const serverPinnedIds = useMemo(() => extractPinnedGroupIds(groups), [groups]);
@@ -117,10 +119,12 @@ export function usePinnedGroups(
       }
 
       void enqueuePinMutation(userId, async () => {
-        const result = await updateGroupPinAction({
-          groupId: group.id,
-          operation: "toggle",
-        });
+        const result = demo
+          ? await demo.updateGroupPin(group.id, "toggle")
+          : await updateGroupPinAction({
+              groupId: group.id,
+              operation: "toggle",
+            });
 
         if (result.status === "error") {
           handleActionFailure(result.code, result.message);
@@ -134,7 +138,7 @@ export function usePinnedGroups(
           }
         }
 
-        if (result.action === "limit_reached") {
+        if ("action" in result && result.action === "limit_reached") {
           toast.info(
             "Maximum 5 pinned groups",
             "Unpin one from the rail or menu before adding another.",
@@ -142,7 +146,7 @@ export function usePinnedGroups(
         }
       });
     },
-    [userId, toast, handleActionFailure],
+    [userId, demo, toast, handleActionFailure],
   );
 
   const movePin = useCallback(
@@ -160,10 +164,12 @@ export function usePinnedGroups(
       }
 
       void enqueuePinMutation(userId, async () => {
-        const result = await updateGroupPinAction({
-          groupId: group.id,
-          operation: direction,
-        });
+        const result = demo
+          ? await demo.updateGroupPin(group.id, direction)
+          : await updateGroupPinAction({
+              groupId: group.id,
+              operation: direction,
+            });
 
         if (result.status === "error") {
           handleActionFailure(result.code, result.message);
@@ -178,7 +184,7 @@ export function usePinnedGroups(
         }
       });
     },
-    [userId, handleActionFailure],
+    [userId, demo, handleActionFailure],
   );
 
   return {

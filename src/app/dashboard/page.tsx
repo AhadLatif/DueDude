@@ -78,16 +78,16 @@ export default async function DashboardPage() {
       </div>
 
       <div className="mt-6 text-center">
-        <p className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-on-dark-muted uppercase">
+        <p className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-on-dark-muted uppercase">
           Net Group Balance
         </p>
-        <p className="mt-1 text-[34px] leading-[40px] font-bold tracking-[-0.9px] text-white tabular-nums">
+        <p className="mt-1 text-[32px] leading-[38px] font-bold tracking-[-0.8px] text-white tabular-nums">
           {overallNetLabel}
         </p>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <div className="flex items-center gap-3 rounded-[16px] border border-white/10 bg-surface-dark-card px-3.5 py-3">
+      <div className="mt-5 grid grid-cols-2 gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2.5 rounded-[16px] border border-white/10 bg-surface-dark-card px-3 py-3 sm:gap-3 sm:px-3.5">
           <span
             aria-hidden="true"
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[#f43f5e] text-white"
@@ -98,13 +98,13 @@ export default async function DashboardPage() {
             <p className="text-[11px] leading-[15px] font-medium text-text-on-dark-muted">
               You Owe
             </p>
-            <p className="truncate text-[14px] leading-[19px] font-bold text-white tabular-nums">
+            <p className="truncate whitespace-nowrap text-[13px] leading-[18px] font-bold text-white tabular-nums sm:text-[14px] sm:leading-[19px]">
               {youOweLabel}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-[16px] border border-white/10 bg-surface-dark-card px-3.5 py-3">
+        <div className="flex items-center gap-2.5 rounded-[16px] border border-white/10 bg-surface-dark-card px-3 py-3 sm:gap-3 sm:px-3.5">
           <span
             aria-hidden="true"
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-status-active text-white"
@@ -115,7 +115,7 @@ export default async function DashboardPage() {
             <p className="text-[11px] leading-[15px] font-medium text-text-on-dark-muted">
               Owed to You
             </p>
-            <p className="truncate text-[14px] leading-[19px] font-bold text-status-active tabular-nums">
+            <p className="truncate whitespace-nowrap text-[13px] leading-[18px] font-bold text-status-active tabular-nums sm:text-[14px] sm:leading-[19px]">
               {owedToYouLabel}
             </p>
           </div>
@@ -132,15 +132,10 @@ export default async function DashboardPage() {
         mobileFooter={<DashboardMobileDock />}
       >
         <div className="hidden lg:block">
-          <div className="flex items-end justify-between gap-6 border-b border-border-navigation pb-5">
-            <div>
-              <p className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
-                Overview
-              </p>
-              <h1 className="mt-1 text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
-                Groups &amp; Net Position
-              </h1>
-            </div>
+          <div className="flex items-center justify-between gap-6 border-b border-border-navigation pb-5">
+            <h1 className="text-[28px] leading-[34px] font-bold tracking-[-0.7px] text-text-primary">
+              Groups &amp; Net Position
+            </h1>
 
             <div className="flex items-center gap-2.5">
               <DashboardActionTrigger
@@ -162,7 +157,7 @@ export default async function DashboardPage() {
           >
             <div className="flex min-h-[144px] flex-col justify-between rounded-[20px] bg-background-dark p-6 text-white shadow-[0_8px_24px_-4px_rgba(17,17,17,0.16)]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-on-dark-muted uppercase">
+                <span className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-on-dark-muted uppercase">
                   Net Group Balance
                 </span>
                 <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-border-subtle">
@@ -181,7 +176,7 @@ export default async function DashboardPage() {
 
             <div className="flex min-h-[148px] flex-col justify-between rounded-[20px] border border-border-navigation bg-white p-6 shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
+                <span className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
                   You Owe
                 </span>
                 <span
@@ -204,7 +199,7 @@ export default async function DashboardPage() {
 
             <div className="flex min-h-[148px] flex-col justify-between rounded-[20px] border border-border-navigation bg-white p-6 shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] leading-[16px] font-semibold tracking-[0.6px] text-text-secondary uppercase">
+                <span className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase">
                   Owed to You
                 </span>
                 <span
@@ -239,15 +234,12 @@ export default async function DashboardPage() {
                 >
                   Your Groups (0)
                 </h2>
-                <span className="text-[12px] font-medium text-text-secondary tabular-nums">
-                  {activeGroupsLabel}
-                </span>
               </div>
               <div className="flex flex-1 flex-col items-center justify-center rounded-[20px] border border-dashed border-border-muted bg-surface-form/70 px-6 py-12 text-center md:py-16">
               <div className="flex size-14 items-center justify-center rounded-full bg-white text-text-primary shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)]">
                 <Users className="size-6" aria-hidden="true" />
               </div>
-              <h3 className="mt-4 text-[17px] leading-[24px] font-bold text-text-primary">
+              <h3 className="mt-4 text-[16px] leading-[22px] font-bold tracking-[-0.3px] text-text-primary">
                 No active groups yet
               </h3>
               <p className="mt-1.5 max-w-[400px] text-[13px] leading-[20px] text-text-secondary">

@@ -21,6 +21,7 @@ import {
   Settings,
   Users,
 } from "lucide-react";
+import { useDemoMode } from "@/components/demo/DemoModeContext";
 import {
   GroupContextMenu,
   type GroupContextMenuState,
@@ -131,6 +132,8 @@ export function DesktopTwoLevelSidebar({
   groupsPanelFooter,
 }: DesktopTwoLevelSidebarProps) {
   const router = useRouter();
+  const demo = useDemoMode();
+  const dashboardHref = demo ? demo.dashboardHref : "/dashboard";
 
   const persistedOnBoot = getPersistedSidebarUiState();
   const optimisticGroupForBoot = persistedOnBoot.optimisticActiveGroup;
@@ -148,12 +151,20 @@ export function DesktopTwoLevelSidebar({
     };
   }, [activeGroup, optimisticGroupForBoot]);
 
-  const sections =
-    activeRoute === "group" && effectiveActiveGroup
-      ? GROUP_ROUTE_SECTIONS
-      : activeRoute === "profile"
-        ? PROFILE_ROUTE_SECTIONS
-        : DASHBOARD_ROUTE_SECTIONS;
+  const sections = useMemo<ReadonlyArray<SidebarSectionDescriptor>>(() => {
+    const base =
+      activeRoute === "group" && effectiveActiveGroup
+        ? GROUP_ROUTE_SECTIONS
+        : activeRoute === "profile"
+          ? PROFILE_ROUTE_SECTIONS
+          : DASHBOARD_ROUTE_SECTIONS;
+    if (!demo) return base;
+    return base.map((section) =>
+      section.secondClickHref
+        ? { ...section, secondClickHref: dashboardHref }
+        : section,
+    );
+  }, [activeRoute, effectiveActiveGroup, demo, dashboardHref]);
 
   const activeSectionId =
     activeRoute === "group" && effectiveActiveGroup
@@ -486,7 +497,9 @@ export function DesktopTwoLevelSidebar({
         previousGroup: previousGroupSnapshot,
       });
 
-      router.push(`/groups/${targetGroup.id}`);
+      router.push(
+        demo ? demo.getGroupHref(targetGroup.id) : `/groups/${targetGroup.id}`,
+      );
     },
     [
       userId,
@@ -496,6 +509,7 @@ export function DesktopTwoLevelSidebar({
       effectivePanelId,
       effectiveActiveGroup,
       router,
+      demo,
     ],
   );
 
@@ -617,7 +631,7 @@ export function DesktopTwoLevelSidebar({
         <div className="flex items-start justify-between gap-2 border-b border-white/8 px-1.5 pb-4">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-[10.5px] font-semibold tracking-[0.55px] text-text-on-dark-muted uppercase">
+              <span className="text-[11px] font-semibold tracking-[0.55px] text-text-on-dark-muted uppercase">
                 Active Group
               </span>
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white/85">
@@ -671,10 +685,13 @@ export function DesktopTwoLevelSidebar({
             const isSelected = groupContext.activeTab === item.key;
 
             if (!groupContext.onSelectTab) {
+              const baseGroupHref = demo
+                ? demo.getGroupHref(groupContext.id)
+                : `/groups/${groupContext.id}`;
               const href =
                 item.key === "balances"
-                  ? `/groups/${groupContext.id}`
-                  : `/groups/${groupContext.id}?tab=${item.key}`;
+                  ? baseGroupHref
+                  : `${baseGroupHref}?tab=${item.key}`;
               return (
                 <Link
                   key={item.key}
@@ -877,7 +894,7 @@ export function DesktopTwoLevelSidebar({
               </button>
             ) : (
               <Link
-                href="/dashboard"
+                href={dashboardHref}
                 prefetch={false}
                 aria-label="DueDude Dashboard"
                 title="DueDude Dashboard"
@@ -922,7 +939,9 @@ export function DesktopTwoLevelSidebar({
                     const isActivePinned =
                       effectiveActiveGroup?.id === pinnedGroup.id;
                     const monogram = getGroupMonogram(pinnedGroup.name);
-                    const href = `/groups/${pinnedGroup.id}`;
+                    const href = demo
+                      ? demo.getGroupHref(pinnedGroup.id)
+                      : `/groups/${pinnedGroup.id}`;
 
                     return (
                       <button
