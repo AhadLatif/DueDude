@@ -11,6 +11,8 @@ DueDude tracks every bill and repayment in integer **paisas** (`100 paisas = PKR
 ### Accounts and Auth
 - **Cookie-based sessions:** Email and password login powered by Supabase Auth and `@supabase/ssr`.
 - **Cross-device email verification:** Uses `token_hash` links at `/auth/callback`, so confirmation works even when opened in a different browser or mail app.
+- **Bot protection:** Optional Cloudflare Turnstile verification (`interaction-only`) on login, sign-up, and password reset paired with Supabase Auth.
+- **Interactive demo:** Full browser-local sandbox at `/demo` (stored in `localStorage`) so visitors can explore balances, splits, and settlements before creating an account.
 - **Account controls:** Includes `/forgot-password`, `/reset-password`, profile editing at `/profile`, and balance-gated account deletion.
 - **Safe deletion:** Accounts with `PKR 0.00` net balance across all groups can be deleted. Shared ledger history stays zero-sum by clearing personal fields and renaming the profile to `"Deleted User"`.
 
@@ -79,8 +81,6 @@ DueDude tracks every bill and repayment in integer **paisas** (`100 paisas = PKR
 ├── docs/
 │   ├── 01-approach.md         # Architecture, data model, and math design
 │   ├── 02-plan.md             # Implementation plan and test matrix
-│   ├── 03-ai-log.md           # AI workflow and verification log
-│   ├── 04-reflection.md       # Post-build reflection
 │   ├── design-system/         # Color, spacing, and typography tokens
 │   └── wireframes/            # Mobile-first screen wireframes
 ├── drizzle/                   # SQL migrations and Drizzle snapshots
@@ -131,6 +131,7 @@ cp .env.example .env
 | `DATABASE_URL` | Server-only PostgreSQL transaction pooler URL (port `6543`) |
 | `NEXT_PUBLIC_APP_URL` | App base URL (`http://localhost:3000` in local dev) |
 | `CRON_SECRET` | Bearer secret required by `GET /api/cron/keep-alive` |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Optional Cloudflare Turnstile site key for auth bot protection |
 | `DRIZZLE_LOG` | Optional dev SQL query logging (`"1"` enables, `"0"` disables) |
 
 
@@ -176,10 +177,10 @@ pnpm typecheck
 pnpm lint
 pnpm build
 ```
-Currently the test suite covers **30 test files** and **121 tests**. GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, lint, tests, and production build on pushes to `main` and pull requests.
+Currently the test suite covers **31 test files** and **127 tests**. GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, lint, tests, and production build on pushes to `main` and pull requests.
 
 ## Production Deployment
 
 DueDude runs on Vercel in the **Mumbai (`bom1`)** region alongside Supabase PostgreSQL in **Mumbai (`ap-south-1`)**.
-- Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` (`https://duedude.vercel.app`), and `CRON_SECRET` in Vercel Environment Variables.
+- Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` (`https://duedude.vercel.app`), `CRON_SECRET`, and (optionally) `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in Vercel Environment Variables.
 - `vercel.json` schedules a daily cron call to `GET /api/cron/keep-alive` at `06:00 UTC` with `Authorization: Bearer <CRON_SECRET>` to keep database activity warm.

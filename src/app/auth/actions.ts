@@ -65,6 +65,20 @@ function isRateLimitError(error: { status?: number; message?: string }): boolean
   return msg.includes("rate limit") || msg.includes("too many requests");
 }
 
+function isCaptchaError(error: { message?: string }): boolean {
+  const msg = error.message?.toLowerCase() ?? "";
+  return msg.includes("captcha");
+}
+
+function isTurnstileConfigured(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim());
+}
+
+function readCaptchaToken(formData: FormData): string | undefined {
+  const raw = readOptionalFormString(formData, "captchaToken")?.trim();
+  return raw && raw.length > 0 ? raw : undefined;
+}
+
 // Signs the user in with Supabase Auth, syncs their `public.users` row (updating email if it
 // changed), and redirects to the validated `next` path.
 export async function loginAction(
@@ -84,11 +98,20 @@ export async function loginAction(
     };
   }
 
+  const captchaToken = readCaptchaToken(formData);
+  if (isTurnstileConfigured() && !captchaToken) {
+    return {
+      status: "error",
+      message: "Please wait for the security check to finish and try again.",
+    };
+  }
+
   const email = parsed.data.email.toLowerCase();
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithPassword({
     email,
     password: parsed.data.password,
+    ...(captchaToken ? { options: { captchaToken } } : {}),
   });
 
   if (error || !data.user) {
@@ -96,6 +119,12 @@ export async function loginAction(
       return {
         status: "error",
         message: "Too many login attempts. Please wait a moment and try again.",
+      };
+    }
+    if (error && isCaptchaError(error)) {
+      return {
+        status: "error",
+        message: "Security verification expired. Please try again.",
       };
     }
     // Use one generic message so attackers can't probe which emails are registered or unconfirmed.
@@ -151,6 +180,14 @@ export async function signupAction(
     };
   }
 
+  const captchaToken = readCaptchaToken(formData);
+  if (isTurnstileConfigured() && !captchaToken) {
+    return {
+      status: "error",
+      message: "Please wait for the security check to finish and try again.",
+    };
+  }
+
   const email = parsed.data.email.toLowerCase();
   const safeNext = safeNextPath(parsed.data.next);
 
@@ -174,6 +211,7 @@ export async function signupAction(
         full_name: parsed.data.fullName,
       },
       emailRedirectTo: callbackUrl,
+      ...(captchaToken ? { captchaToken } : {}),
     },
   });
 
@@ -182,6 +220,12 @@ export async function signupAction(
       return {
         status: "error",
         message: "Too many sign-up attempts. Please wait a moment and try again.",
+      };
+    }
+    if (isCaptchaError(error)) {
+      return {
+        status: "error",
+        message: "Security verification expired. Please try again.",
       };
     }
     return {
@@ -236,6 +280,14 @@ export async function requestPasswordResetAction(
     };
   }
 
+  const captchaToken = readCaptchaToken(formData);
+  if (isTurnstileConfigured() && !captchaToken) {
+    return {
+      status: "error",
+      message: "Please wait for the security check to finish and try again.",
+    };
+  }
+
   const email = parsed.data.email;
   let callbackUrl: string;
   try {
@@ -251,12 +303,20 @@ export async function requestPasswordResetAction(
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: callbackUrl,
+    ...(captchaToken ? { captchaToken } : {}),
   });
 
   if (error && isRateLimitError(error)) {
     return {
       status: "error",
       message: "Too many reset requests. Please wait a moment and try again.",
+    };
+  }
+
+  if (error && isCaptchaError(error)) {
+    return {
+      status: "error",
+      message: "Security verification expired. Please try again.",
     };
   }
 

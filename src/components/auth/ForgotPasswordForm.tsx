@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import {
@@ -9,8 +9,10 @@ import {
 } from "@/app/auth/actions";
 import { PrimaryButton, SheetShell, TextField, useToast } from "@/components/ui";
 import { AuthBrandHeader } from "./AuthBrandHeader";
+import { TURNSTILE_SITE_KEY, TurnstileWidget } from "./TurnstileWidget";
 
 const INITIAL_STATE: AuthFormState = { status: "idle" };
+const RESET_COOLDOWN_SECONDS = 30;
 
 export function ForgotPasswordForm() {
   const { toast } = useToast();
@@ -18,6 +20,29 @@ export function ForgotPasswordForm() {
     requestPasswordResetAction,
     INITIAL_STATE,
   );
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  const isWaitingForCaptcha = Boolean(TURNSTILE_SITE_KEY) && !captchaToken;
+
+  useEffect(() => {
+    if (state.status !== "idle") {
+      setCaptchaToken("");
+      setTurnstileResetSignal((n) => n + 1);
+    }
+    if (state.status === "check_email") {
+      setCooldownSeconds(RESET_COOLDOWN_SECONDS);
+    }
+  }, [state]);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setTimeout(() => {
+      setCooldownSeconds((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldownSeconds]);
 
   const lastToastRef = useRef<string | null>(null);
   useEffect(() => {
@@ -97,6 +122,13 @@ export function ForgotPasswordForm() {
               placeholder="name@example.com"
               required
             />
+
+            <TurnstileWidget
+              action="forgot_password"
+              resetSignal={turnstileResetSignal}
+              token={captchaToken}
+              onTokenChange={setCaptchaToken}
+            />
           </form>
         </div>
 
@@ -104,10 +136,13 @@ export function ForgotPasswordForm() {
           <PrimaryButton
             type="submit"
             form="forgot-password-form"
-            adornment="arrow"
+            adornment={cooldownSeconds > 0 ? "none" : "arrow"}
             loading={isPending}
+            disabled={isWaitingForCaptcha || cooldownSeconds > 0}
           >
-            Send Reset Link
+            {cooldownSeconds > 0
+              ? `Resend available in ${cooldownSeconds}s`
+              : "Send Reset Link"}
           </PrimaryButton>
         </div>
       </div>

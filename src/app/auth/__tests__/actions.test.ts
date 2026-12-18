@@ -214,5 +214,70 @@ describe("Auth Server Actions security & enumeration guards (Audit A7 & §2.1)",
       password: "new-strong-password-1",
     });
   });
+
+  it("enforces and forwards Cloudflare Turnstile captchaToken when NEXT_PUBLIC_TURNSTILE_SITE_KEY is configured", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", "0x4AAAAAAA_test_site_key");
+    const { loginAction, signupAction, requestPasswordResetAction } =
+      await import("../actions");
+
+    // Missing token blocks before touching Supabase
+    const missingLogin = new FormData();
+    missingLogin.set("email", "ali@example.com");
+    missingLogin.set("password", "strong-password-123");
+    const missingLoginRes = await loginAction({ status: "idle" }, missingLogin);
+    expect(missingLoginRes.status).toBe("error");
+    expect(missingLoginRes.message).toMatch(/security check/i);
+    expect(signInWithPasswordMock).not.toHaveBeenCalled();
+
+    const missingSignup = new FormData();
+    missingSignup.set("fullName", "Ali Raza");
+    missingSignup.set("email", "ali@example.com");
+    missingSignup.set("password", "strong-password-123");
+    const missingSignupRes = await signupAction(
+      { status: "idle" },
+      missingSignup,
+    );
+    expect(missingSignupRes.status).toBe("error");
+    expect(signUpMock).not.toHaveBeenCalled();
+
+    const missingReset = new FormData();
+    missingReset.set("email", "ali@example.com");
+    const missingResetRes = await requestPasswordResetAction(
+      { status: "idle" },
+      missingReset,
+    );
+    expect(missingResetRes.status).toBe("error");
+    expect(resetPasswordForEmailMock).not.toHaveBeenCalled();
+
+    // Valid token forwards to Supabase and surfaces captcha expiry errors cleanly
+    signInWithPasswordMock.mockResolvedValueOnce({
+      data: { user: null },
+      error: { status: 400, message: "captcha verification process failed" },
+    });
+    missingLogin.set("captchaToken", "cf-token-123");
+    const expiredLoginRes = await loginAction({ status: "idle" }, missingLogin);
+    expect(signInWithPasswordMock).toHaveBeenCalledWith({
+      email: "ali@example.com",
+      password: "strong-password-123",
+      options: { captchaToken: "cf-token-123" },
+    });
+    expect(expiredLoginRes).toEqual({
+      status: "error",
+      message: "Security verification expired. Please try again.",
+    });
+
+    resetPasswordForEmailMock.mockResolvedValueOnce({ error: null });
+    missingReset.set("captchaToken", "cf-token-456");
+    const okResetRes = await requestPasswordResetAction(
+      { status: "idle" },
+      missingReset,
+    );
+    expect(okResetRes.status).toBe("check_email");
+    expect(resetPasswordForEmailMock).toHaveBeenCalledWith("ali@example.com", {
+      redirectTo:
+        "https://duedude.vercel.app/auth/callback?next=%2Freset-password",
+      captchaToken: "cf-token-456",
+    });
+  });
 });
 

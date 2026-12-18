@@ -16,6 +16,7 @@ import {
 } from "@/components/ui";
 import { clearWorkspaceNavStore } from "@/lib/navigation/workspace-nav-store";
 import { AuthBrandHeader } from "./AuthBrandHeader";
+import { TURNSTILE_SITE_KEY, TurnstileWidget } from "./TurnstileWidget";
 
 export interface AuthScreenProps {
   mode: "login" | "signup";
@@ -53,6 +54,18 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
   const state = isSignup ? signupState : loginState;
   const formAction = isSignup ? signupFormAction : loginFormAction;
   const isPending = isSignup ? isSignupPending : isLoginPending;
+
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
+  const isWaitingForCaptcha = Boolean(TURNSTILE_SITE_KEY) && !captchaToken;
+
+  // Refresh the single-use Turnstile token after any auth attempt returns a non-idle state.
+  useEffect(() => {
+    if (state.status !== "idle") {
+      setCaptchaToken("");
+      setTurnstileResetSignal((n) => n + 1);
+    }
+  }, [state]);
 
   // Clear any previous account's in-memory sidebar snapshot & prefetch queue when reaching `/login` or `/signup`.
   useEffect(() => {
@@ -219,17 +232,40 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
                 </Link>
               </div>
             </div>
+
+            <TurnstileWidget
+              action="auth"
+              resetSignal={turnstileResetSignal}
+              token={captchaToken}
+              onTokenChange={setCaptchaToken}
+            />
           </form>
         </div>
 
-        <div className="pt-2">
+        <div className="flex flex-col gap-3 pt-2">
           <PrimaryButton
             type="submit"
             form="auth-form"
             loading={isPending}
+            disabled={isWaitingForCaptcha}
           >
             {isSignup ? "Create Account" : "Log In"}
           </PrimaryButton>
+
+          <div className="flex items-center gap-3 py-0.5" aria-hidden="true">
+            <span className="h-px flex-1 bg-border-navigation" />
+            <span className="text-[11px] font-medium text-text-secondary uppercase">
+              or
+            </span>
+            <span className="h-px flex-1 bg-border-navigation" />
+          </div>
+
+          <Link
+            href="/demo"
+            className="inline-flex h-11 w-full items-center justify-center rounded-full border border-border-navigation bg-white px-5 text-[14px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
+          >
+            Explore Interactive Demo
+          </Link>
         </div>
       </div>
     </SheetShell>
