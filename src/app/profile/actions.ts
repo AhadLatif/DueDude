@@ -25,6 +25,7 @@ import {
   LedgerError,
   selectNextOwnerOnLeave,
 } from "@/lib/ledger";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { appendRouteToast } from "@/lib/toast-events";
 import {
@@ -94,6 +95,7 @@ export async function updateProfileNameAction(
 ): Promise<ProfileActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const parsed = updateNameSchema.safeParse({
       fullName: formData.get("fullName"),
     });
@@ -151,6 +153,7 @@ export async function updateProfileEmailAction(
 ): Promise<ProfileActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "account_sensitive");
     const parsed = updateEmailSchema.safeParse({
       email: formData.get("email"),
     });
@@ -210,6 +213,7 @@ export async function changePasswordAction(
 ): Promise<ProfileActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "account_sensitive");
     const parsed = changePasswordSchema.safeParse({
       currentPassword: formData.get("currentPassword"),
       newPassword: formData.get("newPassword"),
@@ -288,6 +292,7 @@ export async function deleteAccountAction(
 ): Promise<ProfileActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "account_sensitive");
     const parsed = deleteAccountSchema.safeParse({
       currentPassword: formData.get("currentPassword"),
       confirmPhrase: formData.get("confirmPhrase"),

@@ -15,14 +15,12 @@ export function ResetPasswordForm({ userEmail }: { userEmail: string }) {
     INITIAL_STATE,
   );
 
-  const lastToastRef = useRef<string | null>(null);
+  const lastStateRef = useRef(state);
   useEffect(() => {
+    if (lastStateRef.current === state) return;
+    lastStateRef.current = state;
     if (state.status === "error" && state.message) {
-      const key = `err:${state.message}`;
-      if (lastToastRef.current !== key) {
-        lastToastRef.current = key;
-        toast.error("Could not update password", state.message);
-      }
+      toast.error(state.message);
     }
   }, [state, toast]);
 
@@ -49,15 +47,6 @@ export function ResetPasswordForm({ userEmail }: { userEmail: string }) {
               .
             </p>
           </div>
-
-          {state.status === "error" && state.message ? (
-            <div
-              role="alert"
-              className="rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-owes-text"
-            >
-              {state.message}
-            </div>
-          ) : null}
 
           <form
             id="reset-password-form"

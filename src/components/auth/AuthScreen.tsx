@@ -1,13 +1,14 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { MoveRight } from "lucide-react";
 import {
   type AuthFormState,
   loginAction,
   signupAction,
 } from "@/app/auth/actions";
 import {
+  NavigationLink,
   PrimaryButton,
   SegmentedControl,
   SheetShell,
@@ -15,8 +16,8 @@ import {
   useToast,
 } from "@/components/ui";
 import { clearWorkspaceNavStore } from "@/lib/navigation/workspace-nav-store";
+import { formatCooldownDuration } from "@/lib/rate-limit/format";
 import { AuthBrandHeader } from "./AuthBrandHeader";
-import { TURNSTILE_SITE_KEY, TurnstileWidget } from "./TurnstileWidget";
 
 export interface AuthScreenProps {
   mode: "login" | "signup";
@@ -55,53 +56,74 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
   const formAction = isSignup ? signupFormAction : loginFormAction;
   const isPending = isSignup ? isSignupPending : isLoginPending;
 
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
-  const isWaitingForCaptcha = Boolean(TURNSTILE_SITE_KEY) && !captchaToken;
+  const [loginCooldown, setLoginCooldown] = useState(0);
+  const [signupCooldown, setSignupCooldown] = useState(0);
 
-  // Refresh the single-use Turnstile token after any auth attempt returns a non-idle state.
   useEffect(() => {
-    if (state.status !== "idle") {
-      setCaptchaToken("");
-      setTurnstileResetSignal((n) => n + 1);
+    if (loginState.retryAfterSeconds && loginState.retryAfterSeconds > 0) {
+      setLoginCooldown(loginState.retryAfterSeconds);
     }
-  }, [state]);
+  }, [loginState]);
+
+  useEffect(() => {
+    if (signupState.retryAfterSeconds && signupState.retryAfterSeconds > 0) {
+      setSignupCooldown(signupState.retryAfterSeconds);
+    } else if (signupState.status === "check_email") {
+      setSignupCooldown(60);
+    }
+  }, [signupState]);
+
+  useEffect(() => {
+    if (loginCooldown <= 0) return;
+    const timer = window.setTimeout(() => {
+      setLoginCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [loginCooldown]);
+
+  useEffect(() => {
+    if (signupCooldown <= 0) return;
+    const timer = window.setTimeout(() => {
+      setSignupCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [signupCooldown]);
+
+  const activeCooldown = isSignup ? signupCooldown : loginCooldown;
+  const cooldownLabel = formatCooldownDuration(activeCooldown);
 
   // Clear any previous account's in-memory sidebar snapshot & prefetch queue when reaching `/login` or `/signup`.
   useEffect(() => {
     clearWorkspaceNavStore();
   }, []);
 
-  const lastToastRef = useRef<string | null>(null);
+  const lastLoginStateRef = useRef(loginState);
   useEffect(() => {
-    if (state.status === "error" && state.message) {
-      const key = `err:${state.message}`;
-      if (lastToastRef.current !== key) {
-        lastToastRef.current = key;
-        toast.error(isSignup ? "Sign-up failed" : "Login failed", state.message);
-      }
-    } else if (state.status === "check_email" && state.message) {
-      const key = `mail:${state.message}`;
-      if (lastToastRef.current !== key) {
-        lastToastRef.current = key;
-        toast.info("Verification email sent", "Check your inbox to confirm your account.");
-      }
-    } else if (state.status === "idle" && initialError) {
-      const key = `init:${initialError}`;
-      if (lastToastRef.current !== key) {
-        lastToastRef.current = key;
-        toast.error("Verification failed", initialError);
-      }
+    if (lastLoginStateRef.current === loginState) return;
+    lastLoginStateRef.current = loginState;
+    if (loginState.status === "error" && loginState.message) {
+      toast.error(loginState.message);
     }
-  }, [state, initialError, isSignup, toast]);
+  }, [loginState, toast]);
 
-  const rawError =
-    state.status === "error"
-      ? state.message
-      : activeMode === mode
-        ? initialError
-        : undefined;
-  const errorMessage = rawError;
+  const lastSignupStateRef = useRef(signupState);
+  useEffect(() => {
+    if (lastSignupStateRef.current === signupState) return;
+    lastSignupStateRef.current = signupState;
+    if (signupState.status === "error" && signupState.message) {
+      toast.error(signupState.message);
+    } else if (signupState.status === "check_email") {
+      toast.info("Verification email sent. Check your inbox.");
+    }
+  }, [signupState, toast]);
+
+  const lastInitialErrorRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (initialError && lastInitialErrorRef.current !== initialError) {
+      lastInitialErrorRef.current = initialError;
+      toast.error(initialError);
+    }
+  }, [initialError, toast]);
 
   function handleModeChange(nextMode: "login" | "signup") {
     if (nextMode === activeMode) return;
@@ -142,15 +164,6 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
             value={activeMode}
             onChange={handleModeChange}
           />
-
-          {errorMessage ? (
-            <div
-              role="alert"
-              className="duedude-panel-enter rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-owes-text"
-            >
-              {errorMessage}
-            </div>
-          ) : null}
 
           {state.status === "check_email" && state.message ? (
             <div
@@ -223,22 +236,16 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
               className="duedude-field-collapse"
             >
               <div className="flex justify-end pr-1">
-                <Link
+                <NavigationLink
                   href="/forgot-password"
+                  showInlineSpinner
                   tabIndex={isSignup ? -1 : 0}
-                  className="text-[12px] font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
+                  className="inline-flex min-h-8 items-center gap-1.5 text-[12px] font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
                 >
-                  Forgot password?
-                </Link>
+                  <span>Forgot password?</span>
+                </NavigationLink>
               </div>
             </div>
-
-            <TurnstileWidget
-              action="auth"
-              resetSignal={turnstileResetSignal}
-              token={captchaToken}
-              onTokenChange={setCaptchaToken}
-            />
           </form>
         </div>
 
@@ -247,9 +254,13 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
             type="submit"
             form="auth-form"
             loading={isPending}
-            disabled={isWaitingForCaptcha}
+            disabled={activeCooldown > 0}
           >
-            {isSignup ? "Create Account" : "Log In"}
+            {activeCooldown > 0
+              ? `Try again in ${cooldownLabel}`
+              : isSignup
+                ? "Create Account"
+                : "Log In"}
           </PrimaryButton>
 
           <div className="flex items-center gap-3 py-0.5" aria-hidden="true">
@@ -260,12 +271,17 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
             <span className="h-px flex-1 bg-border-navigation" />
           </div>
 
-          <Link
+          <NavigationLink
             href="/demo"
-            className="inline-flex h-11 w-full items-center justify-center rounded-full border border-border-navigation bg-white px-5 text-[14px] font-semibold text-text-primary transition-colors hover:bg-surface-navigation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
+            className="duedude-demo-cta group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full border border-background-dark/15 bg-surface-navigation px-5 text-[14px] font-semibold text-text-primary shadow-[0_1px_2px_rgba(17,17,17,0.05)] transition-colors hover:border-background-dark/30 hover:bg-[#e8eaee] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
           >
-            Explore Interactive Demo
-          </Link>
+            <span>Explore Interactive Demo</span>
+            <MoveRight
+              aria-hidden="true"
+              strokeWidth={2}
+              className="duedude-demo-arrow size-[18px] shrink-0 text-text-primary transition-transform duration-200 group-hover:translate-x-1.5"
+            />
+          </NavigationLink>
         </div>
       </div>
     </SheetShell>

@@ -6,6 +6,15 @@ import { AuthGuardError, requireAuth } from "@/lib/auth";
 import { resolveAuthCallbackUrl } from "@/lib/auth/callback-url";
 import { ensureUserProfile } from "@/lib/auth/profile";
 import { safeNextPath } from "@/lib/auth/safe-next";
+import {
+  checkLoginRateLimit,
+  checkPasswordResetRateLimit,
+  checkSignupRateLimit,
+  clearFailedLoginAttempts,
+  enforceUserRateLimit,
+  formatCooldownDuration,
+  recordFailedLoginAttempt,
+} from "@/lib/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { appendRouteToast } from "@/lib/toast-events";
 import {
@@ -17,6 +26,7 @@ import {
 export interface AuthFormState {
   readonly status: "idle" | "error" | "check_email";
   readonly message?: string;
+  readonly retryAfterSeconds?: number;
 }
 
 const loginSchema = z.object({
@@ -65,20 +75,6 @@ function isRateLimitError(error: { status?: number; message?: string }): boolean
   return msg.includes("rate limit") || msg.includes("too many requests");
 }
 
-function isCaptchaError(error: { message?: string }): boolean {
-  const msg = error.message?.toLowerCase() ?? "";
-  return msg.includes("captcha");
-}
-
-function isTurnstileConfigured(): boolean {
-  return Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim());
-}
-
-function readCaptchaToken(formData: FormData): string | undefined {
-  const raw = readOptionalFormString(formData, "captchaToken")?.trim();
-  return raw && raw.length > 0 ? raw : undefined;
-}
-
 // Signs the user in with Supabase Auth, syncs their `public.users` row (updating email if it
 // changed), and redirects to the validated `next` path.
 export async function loginAction(
@@ -98,20 +94,20 @@ export async function loginAction(
     };
   }
 
-  const captchaToken = readCaptchaToken(formData);
-  if (isTurnstileConfigured() && !captchaToken) {
+  const email = parsed.data.email.toLowerCase();
+  const limit = await checkLoginRateLimit(email);
+  if (!limit.allowed) {
     return {
       status: "error",
-      message: "Please wait for the security check to finish and try again.",
+      message: `Too many login attempts. Wait ${formatCooldownDuration(limit.retryAfterSeconds)}.`,
+      retryAfterSeconds: limit.retryAfterSeconds,
     };
   }
 
-  const email = parsed.data.email.toLowerCase();
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithPassword({
     email,
     password: parsed.data.password,
-    ...(captchaToken ? { options: { captchaToken } } : {}),
   });
 
   if (error || !data.user) {
@@ -119,12 +115,15 @@ export async function loginAction(
       return {
         status: "error",
         message: "Too many login attempts. Please wait a moment and try again.",
+        retryAfterSeconds: 60,
       };
     }
-    if (error && isCaptchaError(error)) {
+    const failLimit = await recordFailedLoginAttempt(email);
+    if (!failLimit.allowed) {
       return {
         status: "error",
-        message: "Security verification expired. Please try again.",
+        message: `Too many wrong passwords. Wait ${formatCooldownDuration(failLimit.retryAfterSeconds)}.`,
+        retryAfterSeconds: failLimit.retryAfterSeconds,
       };
     }
     // Use one generic message so attackers can't probe which emails are registered or unconfirmed.
@@ -133,6 +132,8 @@ export async function loginAction(
       message: "Invalid email or password.",
     };
   }
+
+  await clearFailedLoginAttempts(email);
 
   try {
     await ensureUserProfile({
@@ -157,7 +158,7 @@ export async function loginAction(
 /**
  * Registers a new user via Supabase Auth and threads `?next=` into `emailRedirectTo` so invite
  * links survive the email confirmation step. When email confirmation is enabled (`!data.session`),
- * we wait until `/auth/callback` to insert into `public.users`—inserting here before verification
+ * we wait until `/auth/callback` to insert into `public.users`, since inserting here before verification
  * would create unverified profile rows and leak whether an email is already taken via a
  * `UNIQUE(email)` error.
  */
@@ -180,15 +181,16 @@ export async function signupAction(
     };
   }
 
-  const captchaToken = readCaptchaToken(formData);
-  if (isTurnstileConfigured() && !captchaToken) {
+  const email = parsed.data.email.toLowerCase();
+  const limit = await checkSignupRateLimit(email);
+  if (!limit.allowed) {
     return {
       status: "error",
-      message: "Please wait for the security check to finish and try again.",
+      message: `Too many sign-up attempts. Wait ${formatCooldownDuration(limit.retryAfterSeconds)}.`,
+      retryAfterSeconds: limit.retryAfterSeconds,
     };
   }
 
-  const email = parsed.data.email.toLowerCase();
   const safeNext = safeNextPath(parsed.data.next);
 
   let callbackUrl: string;
@@ -211,7 +213,6 @@ export async function signupAction(
         full_name: parsed.data.fullName,
       },
       emailRedirectTo: callbackUrl,
-      ...(captchaToken ? { captchaToken } : {}),
     },
   });
 
@@ -220,12 +221,7 @@ export async function signupAction(
       return {
         status: "error",
         message: "Too many sign-up attempts. Please wait a moment and try again.",
-      };
-    }
-    if (isCaptchaError(error)) {
-      return {
-        status: "error",
-        message: "Security verification expired. Please try again.",
+        retryAfterSeconds: 60,
       };
     }
     return {
@@ -280,15 +276,16 @@ export async function requestPasswordResetAction(
     };
   }
 
-  const captchaToken = readCaptchaToken(formData);
-  if (isTurnstileConfigured() && !captchaToken) {
+  const email = parsed.data.email;
+  const limit = await checkPasswordResetRateLimit(email);
+  if (!limit.allowed) {
     return {
       status: "error",
-      message: "Please wait for the security check to finish and try again.",
+      message: `Too many reset requests. Wait ${formatCooldownDuration(limit.retryAfterSeconds)}.`,
+      retryAfterSeconds: limit.retryAfterSeconds,
     };
   }
 
-  const email = parsed.data.email;
   let callbackUrl: string;
   try {
     callbackUrl = await resolveAuthCallbackUrl("/reset-password");
@@ -303,20 +300,13 @@ export async function requestPasswordResetAction(
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: callbackUrl,
-    ...(captchaToken ? { captchaToken } : {}),
   });
 
   if (error && isRateLimitError(error)) {
     return {
       status: "error",
       message: "Too many reset requests. Please wait a moment and try again.",
-    };
-  }
-
-  if (error && isCaptchaError(error)) {
-    return {
-      status: "error",
-      message: "Security verification expired. Please try again.",
+      retryAfterSeconds: 60,
     };
   }
 
@@ -339,12 +329,19 @@ export async function updatePasswordAction(
   formData: FormData,
 ): Promise<AuthFormState> {
   try {
-    await requireAuth();
+    const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "account_sensitive");
   } catch (err) {
     if (err instanceof AuthGuardError && err.status === 401) {
       return {
         status: "error",
         message: "Your reset link expired. Request a new password reset link.",
+      };
+    }
+    if (err instanceof AuthGuardError && err.status === 429) {
+      return {
+        status: "error",
+        message: err.message,
       };
     }
     return {

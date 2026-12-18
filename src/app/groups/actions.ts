@@ -31,6 +31,7 @@ import {
   MAX_PINNED_GROUPS,
 } from "@/lib/groups/pinned-groups";
 import { generateInviteToken } from "@/lib/groups/server-token";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { appendRouteToast } from "@/lib/toast-events";
 import {
   assertGroupCanBeDeleted,
@@ -99,6 +100,7 @@ export async function createGroupAction(
 
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const parsed = createGroupSchema.safeParse({
       name: formData.get("name"),
       description: formData.get("description") ?? undefined,
@@ -178,6 +180,7 @@ export async function joinGroupByTokenAction(
 
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const parsedToken = inviteTokenSchema.safeParse(formData.get("token"));
     if (!parsedToken.success) {
       return {
@@ -281,6 +284,7 @@ export async function rotateInviteTokenAction(
 ): Promise<GroupActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "invite_reset");
     const groupId = uuidSchema.parse(groupIdRaw);
     await requireGroupOwner(user.id, groupId);
 
@@ -318,6 +322,7 @@ export async function leaveGroupAction(
 
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     groupId = uuidSchema.parse(formData.get("groupId"));
     await requireGroupMember(user.id, groupId);
 
@@ -421,6 +426,7 @@ export async function removeMemberAction(
 ): Promise<GroupActionResult> {
   try {
     const actor = await requireAuth();
+    await enforceUserRateLimit(actor.id, "write");
     const groupId = uuidSchema.parse(formData.get("groupId"));
     const targetUserId = uuidSchema.parse(formData.get("targetUserId"));
 
@@ -521,6 +527,7 @@ export async function deleteGroupAction(
 
   try {
     const actor = await requireAuth();
+    await enforceUserRateLimit(actor.id, "write");
     groupId = uuidSchema.parse(formData.get("groupId"));
     await requireGroupOwner(actor.id, groupId);
 
@@ -589,6 +596,7 @@ export async function updateGroupInfoAction(
 ): Promise<GroupActionResult> {
   try {
     const actor = await requireAuth();
+    await enforceUserRateLimit(actor.id, "write");
     const groupId = uuidSchema.parse(formData.get("groupId"));
     const parsed = createGroupSchema.safeParse({
       name: formData.get("name"),
@@ -645,6 +653,7 @@ export async function addOfflineMemberAction(
 ): Promise<GroupActionResult> {
   try {
     const actor = await requireAuth();
+    await enforceUserRateLimit(actor.id, "write");
     const groupId = uuidSchema.parse(formData.get("groupId"));
     const parsedName = fullNameSchema.safeParse(formData.get("fullName"));
 
@@ -732,6 +741,7 @@ export async function renameOfflineMemberAction(
 ): Promise<GroupActionResult> {
   try {
     const actor = await requireAuth();
+    await enforceUserRateLimit(actor.id, "write");
     const groupId = uuidSchema.parse(formData.get("groupId"));
     const targetUserId = uuidSchema.parse(formData.get("targetUserId"));
     const parsedName = fullNameSchema.safeParse(formData.get("fullName"));

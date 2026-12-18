@@ -100,7 +100,7 @@ export function classifyActionError(
         category: "quota",
         code: "QUOTA_EXCEEDED",
         message: err.message,
-        retryable: false,
+        retryable: err.code === "RATE_LIMITED",
       };
     }
     return {

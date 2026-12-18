@@ -9,7 +9,8 @@ export type AuthGuardErrorCode =
   | "FORBIDDEN_GROUP_ID_MISMATCH"
   | "NOT_FOUND"
   | "CONFLICT"
-  | "QUOTA_EXCEEDED";
+  | "QUOTA_EXCEEDED"
+  | "RATE_LIMITED";
 
 export type AuthGuardHttpStatus = 401 | 403 | 404 | 409 | 429;
 

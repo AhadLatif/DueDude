@@ -1,18 +1,23 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import {
   type AuthFormState,
   requestPasswordResetAction,
 } from "@/app/auth/actions";
-import { PrimaryButton, SheetShell, TextField, useToast } from "@/components/ui";
+import {
+  NavigationLink,
+  PrimaryButton,
+  SheetShell,
+  TextField,
+  useToast,
+} from "@/components/ui";
+import { formatCooldownDuration } from "@/lib/rate-limit/format";
 import { AuthBrandHeader } from "./AuthBrandHeader";
-import { TURNSTILE_SITE_KEY, TurnstileWidget } from "./TurnstileWidget";
 
 const INITIAL_STATE: AuthFormState = { status: "idle" };
-const RESET_COOLDOWN_SECONDS = 30;
+const RESET_COOLDOWN_SECONDS = 60;
 
 export function ForgotPasswordForm() {
   const { toast } = useToast();
@@ -20,18 +25,12 @@ export function ForgotPasswordForm() {
     requestPasswordResetAction,
     INITIAL_STATE,
   );
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
-  const isWaitingForCaptcha = Boolean(TURNSTILE_SITE_KEY) && !captchaToken;
-
   useEffect(() => {
-    if (state.status !== "idle") {
-      setCaptchaToken("");
-      setTurnstileResetSignal((n) => n + 1);
-    }
-    if (state.status === "check_email") {
+    if (state.retryAfterSeconds && state.retryAfterSeconds > 0) {
+      setCooldownSeconds(state.retryAfterSeconds);
+    } else if (state.status === "check_email") {
       setCooldownSeconds(RESET_COOLDOWN_SECONDS);
     }
   }, [state]);
@@ -44,20 +43,14 @@ export function ForgotPasswordForm() {
     return () => window.clearTimeout(timer);
   }, [cooldownSeconds]);
 
-  const lastToastRef = useRef<string | null>(null);
+  const lastStateRef = useRef(state);
   useEffect(() => {
+    if (lastStateRef.current === state) return;
+    lastStateRef.current = state;
     if (state.status === "error" && state.message) {
-      const key = `err:${state.message}`;
-      if (lastToastRef.current !== key) {
-        lastToastRef.current = key;
-        toast.error("Could not send reset link", state.message);
-      }
-    } else if (state.status === "check_email" && state.message) {
-      const key = `mail:${state.message}`;
-      if (lastToastRef.current !== key) {
-        lastToastRef.current = key;
-        toast.info("Reset email sent", "Check your inbox to set a new password.");
-      }
+      toast.error(state.message);
+    } else if (state.status === "check_email") {
+      toast.info("Reset email sent. Check your inbox.");
     }
   }, [state, toast]);
 
@@ -70,13 +63,14 @@ export function ForgotPasswordForm() {
       <div className="flex flex-1 flex-col justify-between gap-6">
         <div className="flex flex-col gap-5">
           <div>
-            <Link
+            <NavigationLink
               href="/login"
-              className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
+              showInlineSpinner
+              className="inline-flex min-h-8 items-center gap-1.5 text-[12px] font-semibold text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               <span>Back to Log In</span>
-            </Link>
+            </NavigationLink>
 
             <h1 className="mt-4 text-[22px] leading-[28px] font-bold tracking-[-0.5px] text-text-primary">
               Reset your password
@@ -86,15 +80,6 @@ export function ForgotPasswordForm() {
               link.
             </p>
           </div>
-
-          {state.status === "error" && state.message ? (
-            <div
-              role="alert"
-              className="rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-owes-text"
-            >
-              {state.message}
-            </div>
-          ) : null}
 
           {state.status === "check_email" && state.message ? (
             <div
@@ -122,13 +107,6 @@ export function ForgotPasswordForm() {
               placeholder="name@example.com"
               required
             />
-
-            <TurnstileWidget
-              action="forgot_password"
-              resetSignal={turnstileResetSignal}
-              token={captchaToken}
-              onTokenChange={setCaptchaToken}
-            />
           </form>
         </div>
 
@@ -138,10 +116,10 @@ export function ForgotPasswordForm() {
             form="forgot-password-form"
             adornment={cooldownSeconds > 0 ? "none" : "arrow"}
             loading={isPending}
-            disabled={isWaitingForCaptcha || cooldownSeconds > 0}
+            disabled={cooldownSeconds > 0}
           >
             {cooldownSeconds > 0
-              ? `Resend available in ${cooldownSeconds}s`
+              ? `Try again in ${formatCooldownDuration(cooldownSeconds)}`
               : "Send Reset Link"}
           </PrimaryButton>
         </div>

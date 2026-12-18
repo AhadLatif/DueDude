@@ -20,6 +20,7 @@ import {
   toActionSuccess,
 } from "@/lib/errors/action-error";
 import { assertCanMutateLedgerEntry } from "@/lib/ledger";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { uuidSchema, validateSettlementForGroup } from "@/lib/validation";
 
 export interface SettlementMutationInput {
@@ -74,6 +75,7 @@ export async function createSettlementAction(
 ): Promise<SettlementActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const groupId = uuidSchema.parse(groupIdRaw);
     const clientId =
       input.clientId !== undefined ? uuidSchema.parse(input.clientId) : undefined;
@@ -154,6 +156,7 @@ export async function softDeleteSettlementAction(
 ): Promise<SettlementActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const settlementId = uuidSchema.parse(settlementIdRaw);
     const expectedGroupId = uuidSchema.parse(expectedGroupIdRaw);
 
@@ -209,6 +212,7 @@ export async function rerecordSettlementAction(
 ): Promise<SettlementActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const oldSettlementId = uuidSchema.parse(oldSettlementIdRaw);
     const expectedGroupId = uuidSchema.parse(expectedGroupIdRaw);
     const clientId =
@@ -302,6 +306,7 @@ export async function restoreSettlementAction(
 ): Promise<SettlementActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const settlementId = uuidSchema.parse(settlementIdRaw);
     const expectedGroupId = uuidSchema.parse(expectedGroupIdRaw);
 

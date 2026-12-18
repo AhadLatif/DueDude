@@ -54,8 +54,13 @@ describe("GET /api/cron/keep-alive", () => {
       }),
     );
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; timestamp: string };
+    const body = (await res.json()) as {
+      ok: boolean;
+      redis: string;
+      timestamp: string;
+    };
     expect(body.ok).toBe(true);
+    expect(body.redis).toBe("skipped");
     expect(typeof body.timestamp).toBe("string");
     expect(executeMock).toHaveBeenCalledTimes(1);
   });

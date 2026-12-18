@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
+import { pingRateLimitStore } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -40,9 +41,13 @@ export async function GET(request: Request) {
   }
 
   try {
-    await db.execute(sql`SELECT 1`);
+    const [, redisStatus] = await Promise.all([
+      db.execute(sql`SELECT 1`),
+      pingRateLimitStore(),
+    ]);
     return NextResponse.json({
       ok: true,
+      redis: redisStatus.configured ? (redisStatus.ok ? "ok" : "error") : "skipped",
       timestamp: new Date().toISOString(),
     });
   } catch {

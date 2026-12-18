@@ -20,6 +20,7 @@ import {
   toActionSuccess,
 } from "@/lib/errors/action-error";
 import { assertCanMutateLedgerEntry } from "@/lib/ledger";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { uuidSchema, validateExpenseForGroup } from "@/lib/validation";
 
 export interface ExpenseMutationInput {
@@ -94,6 +95,7 @@ export async function createExpenseAction(
 ): Promise<ExpenseActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const groupId = uuidSchema.parse(groupIdRaw);
     const clientId =
       input.clientId !== undefined ? uuidSchema.parse(input.clientId) : undefined;
@@ -195,6 +197,7 @@ export async function updateExpenseAction(
 ): Promise<ExpenseActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const expenseId = uuidSchema.parse(expenseIdRaw);
     const expectedGroupId = uuidSchema.parse(expectedGroupIdRaw);
     const expectedUpdatedAt = parseExpectedUpdatedAt(input.expectedUpdatedAt);
@@ -303,6 +306,7 @@ export async function softDeleteExpenseAction(
 ): Promise<ExpenseActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const expenseId = uuidSchema.parse(expenseIdRaw);
     const expectedGroupId = uuidSchema.parse(expectedGroupIdRaw);
 
@@ -354,6 +358,7 @@ export async function restoreExpenseAction(
 ): Promise<ExpenseActionResult> {
   try {
     const user = await requireAuth();
+    await enforceUserRateLimit(user.id, "write");
     const expenseId = uuidSchema.parse(expenseIdRaw);
     const expectedGroupId = uuidSchema.parse(expectedGroupIdRaw);
 
