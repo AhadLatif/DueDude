@@ -80,7 +80,7 @@ export function Badge({ kind, children, className }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 whitespace-nowrap",
+        "duedude-optical-center inline-flex items-center justify-center rounded-full px-2 whitespace-nowrap",
         style.container,
         className,
       )}

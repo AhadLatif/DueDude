@@ -6,7 +6,7 @@
   "engines": {
     "node": ">=22"
   },
-  "description": "DueDude — Group-scoped PKR expense splitter with integer-paisa ledger and deterministic debt simplification.",
+  "description": "DueDude: Group-scoped PKR expense splitter with integer-paisa ledger and deterministic debt simplification.",
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",

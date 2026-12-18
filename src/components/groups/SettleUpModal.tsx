@@ -479,8 +479,8 @@ export function SettleUpModal({
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
               {expectedOwedPaisa > 0
-                ? `Exceeds ${formatPaisaToPkr(expectedOwedPaisa)} owed — balance will flip.`
-                : `${payerLabel} does not currently owe the group — recording this will flip their balance positive.`}
+                ? `Exceeds ${formatPaisaToPkr(expectedOwedPaisa)} owed. Balance will flip.`
+                : `${payerLabel} does not currently owe the group. Recording this will flip their balance positive.`}
             </span>
           </div>
         ) : null}

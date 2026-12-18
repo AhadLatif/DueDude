@@ -1,6 +1,6 @@
 "use client";
 
-import { plusJakartaSans } from "./fonts";
+import { interNumbers, plusJakartaSans } from "./fonts";
 import "./globals.css";
 
 export default function GlobalError({
@@ -10,7 +10,10 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <html lang="en" className={plusJakartaSans.variable}>
+    <html
+      lang="en"
+      className={`${plusJakartaSans.variable} ${interNumbers.variable}`}
+    >
       <body className="flex min-h-dvh items-center justify-center bg-background-dark p-6 font-sans text-white antialiased">
         <div className="w-full max-w-[420px] rounded-[28px] bg-white p-8 text-center text-text-primary shadow-2xl">
           <p className="text-[11px] leading-[16px] font-semibold tracking-[0.55px] text-text-secondary uppercase">

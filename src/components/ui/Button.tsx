@@ -119,7 +119,7 @@ export function CompactButton({
     <button
       type={type}
       className={cn(
-        "touch-target inline-flex h-6 cursor-pointer items-center justify-center rounded-full bg-black px-3.5 text-[12px] leading-[12px] font-semibold text-white transition-colors hover:bg-border-dark",
+        "touch-target duedude-optical-center inline-flex h-6 cursor-pointer items-center justify-center rounded-full bg-black px-3.5 text-[12px] leading-none font-semibold text-white transition-colors hover:bg-border-dark",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark",
         "disabled:cursor-not-allowed disabled:bg-action-disabled disabled:text-[#8e9192]",
         className,

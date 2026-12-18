@@ -18,7 +18,7 @@ interface InvitePageProps {
 /**
  * Invite confirmation screen (`/invite/[token]`). Logged-out visitors are bounced through
  * `/login?next=/invite/[token]` first, and the preview intentionally shows only the group name,
- * description, and member count—hiding member names and balances until the user clicks Join.
+ * description, and member count, hiding member names and balances until the user clicks Join.
  */
 export default async function InvitePage({ params }: InvitePageProps) {
   const { token } = await params;

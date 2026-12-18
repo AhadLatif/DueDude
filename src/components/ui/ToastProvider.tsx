@@ -134,7 +134,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const variant = input.variant ?? "neutral";
     const duration = input.durationMs ?? DEFAULT_DURATION_MS;
     const text = input.description
-      ? `${input.title} — ${input.description}`
+      ? `${input.title}: ${input.description}`
       : input.title;
 
     switch (variant) {
@@ -202,13 +202,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             background: "var(--color-background-dark)",
             color: "var(--color-background-sheet)",
             borderRadius: "var(--radius-pill)",
-            boxShadow: "none",
+            boxShadow: "0 10px 24px -8px rgba(17, 17, 17, 0.35)",
             fontFamily: "var(--font-sans)",
             fontSize: "13px",
             lineHeight: "18px",
             fontWeight: 600,
-            padding: "10px 14px",
-            maxWidth: "min(92vw, 420px)",
+            padding: "10px 16px",
+            maxWidth: "min(92vw, 520px)",
             wordBreak: "break-word",
           },
           success: {

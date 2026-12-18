@@ -153,7 +153,7 @@ export interface GroupWorkspaceData {
 /**
  * Fetches the minimal group info shown on `/invite/[token]` before someone joins. Deliberately
  * returns only the group name, description, active headcount, and whether the viewer is already
- * in the group—never member names, emails, or balances—so an unaccepted link leaks minimal data.
+ * in the group (never member names, emails, or balances) so an unaccepted link leaks minimal data.
  */
 export async function getInvitePreviewByToken(
   token: string,

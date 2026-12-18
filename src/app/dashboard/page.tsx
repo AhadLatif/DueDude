@@ -23,7 +23,7 @@ export const maxDuration = 15;
 export default async function DashboardPage() {
   const authUser = await requireAuthOrRedirect("/dashboard");
 
-  // Keep page renders read-only—profile creation and sync happen during auth flows, not here.
+  // Keep page renders read-only; profile creation and sync happen during auth flows, not here.
   const [[profile], overview, cookieStore] = await Promise.all([
     withDbReadRetry(() =>
       db

@@ -1,4 +1,4 @@
-# Approach Document — DueDude (Expense Splitter Web App)
+# Approach Document: DueDude (Expense Splitter Web App)
 
 ## 1. Understanding the Problem
 
@@ -40,7 +40,7 @@ Before locking in the requirements, I compared three ways to structure user acco
 
 ## Tech Stack and Service Decisions
 
-Every tool chosen below runs on its free tier. Instead of picking defaults blindly, I checked how each service behaves under free-tier limits—especially during deployment and grading—before locking anything in.
+Every tool chosen below runs on its free tier. Instead of picking defaults blindly, I checked how each service behaves under free-tier limits (especially during deployment and grading) before locking anything in.
 
 ### 1. Frontend, Backend, and Hosting
 * **Option A: Separate React (Vite) Frontend + Express REST API on Render**
@@ -69,8 +69,8 @@ Every tool chosen below runs on its free tier. Instead of picking defaults blind
   * *Redirect configuration:* Supabase's "Site URL" defaults to `localhost:3000`, so confirmation links in emails would point to my laptop. I will set the Site URL and allowed redirect URLs to the Vercel domain, and pass the `?next=` invite path through `emailRedirectTo` so a friend who signs up from an invite link lands back on that invite after confirming. The instructor's test account is created already confirmed, so no email step is needed to log in.
 
 ### 4. Testing and Diagrams
-* **Unit Testing — Vitest (over Jest):** Vitest runs TypeScript files natively without extra Babel configuration, so I can test the integer-paisa split rules and debt-simplification algorithm directly as I write them.
-* **Diagrams — Mermaid in Markdown:** ER diagrams and user-flow charts will be written in Mermaid inside `docs/02-plan.md` so they stay version-controlled and render directly on GitHub.
+* **Unit Testing: Vitest (over Jest):** Vitest runs TypeScript files natively without extra Babel configuration, so I can test the integer-paisa split rules and debt-simplification algorithm directly as I write them.
+* **Diagrams: Mermaid in Markdown:** ER diagrams and user-flow charts will be written in Mermaid inside `docs/02-plan.md` so they stay version-controlled and render directly on GitHub.
 
 ---
 
@@ -88,14 +88,14 @@ Every tool chosen below runs on its free tier. Instead of picking defaults blind
 1. **Pure Money & Debt-Simplification Module + Unit Tests (`Vitest`):** Functions for rupee-to-paisa conversion, equal splits with remainder paisas, custom split sum checks, net balances, and minimum-payment simplification. Built first because it has zero UI/DB dependencies and holds the highest logic risk.
 2. **Database Schema (Drizzle), Auth + Custom SMTP, and First Vercel Deploy:** Create the SQL tables, hook up Supabase Auth with custom SMTP, add `/api/cron/keep-alive` (guarded by `CRON_SECRET`), and deploy to Vercel immediately. Doing this second proves cookies, redirects, and the Postgres transaction pooler work on the live URL from Day 1.
 3. **Server-Side Group Authorization & Validation Layer:** Drizzle connects as the database owner role, and Postgres does not apply Row-Level Security to the table owner, so RLS gives my server queries no protection. Every server action therefore checks the session itself (`supabase.auth.getUser()`, which verifies the token with Supabase, not the unverified `getSession()`), then calls `requireGroupMember(userId, groupId)` and validates input with `Zod` (`paid_by` and every split participant must be active members of that group). When an action targets an existing record (edit expense `X`), the `group_id` is read **from record `X` in the database**, never taken from the request body; otherwise a member of group A could send group A's ID with an expense ID from group B. Built before feature forms so no route is accidentally left open.
-4. **Groups and Member Invites (Shareable Link first, Email as Nice-to-Have):** Create groups and join via a unique invite link (`/invite/[token]` with an explicit `POST` join button and `?next=` preserved across login/sign-up). The `next` value must match `/^\/(?![/\\])/` (a single leading `/` not followed by `/` or `\`), blocking external URLs as well as protocol-relative bypasses like `//evil.com` or `/\evil.com`. Before joining, `/invite/[token]` displays only the group name and active member count—never member names, emails, or balances. Direct email invites come after the MVP. Needed before expenses because bills can only be split among joined group members.
-5. **Expenses Slice (Add, Basic List, Edit, Delete):** Build the expense form (equal + custom exact splits) alongside the group expense list so editing and deleting can be tested immediately. Following collaborative group-ledger rules, any active member of the group can add, edit, or soft-delete entries (unless the entry involves a former member who already left—see Section 3), backed by visible `"Added by / Updated by"` attribution, a delete confirmation prompt, and atomic SQL transactions.
+4. **Groups and Member Invites (Shareable Link first, Email as Nice-to-Have):** Create groups and join via a unique invite link (`/invite/[token]` with an explicit `POST` join button and `?next=` preserved across login/sign-up). The `next` value must match `/^\/(?![/\\])/` (a single leading `/` not followed by `/` or `\`), blocking external URLs as well as protocol-relative bypasses like `//evil.com` or `/\evil.com`. Before joining, `/invite/[token]` displays only the group name and active member count, never member names, emails, or balances. Direct email invites come after the MVP. Needed before expenses because bills can only be split among joined group members.
+5. **Expenses Slice (Add, Basic List, Edit, Delete):** Build the expense form (equal + custom exact splits) alongside the group expense list so editing and deleting can be tested immediately. Following collaborative group-ledger rules, any active member of the group can add, edit, or soft-delete entries (unless the entry involves a former member who already left, see Section 3), backed by visible `"Added by / Updated by"` attribution, a delete confirmation prompt, and atomic SQL transactions.
 6. **Balances and Settle Up Slice:** Feed the group's expenses and settlements into the tested math module from Step 1 to show each member's net balance (`+` owed / `-` owes) and the simplified payment list. Includes one-tap pre-filled **Settle Up** recording, plus one-tap **soft-delete + re-record** in case someone mistypes a settlement (e.g., `PKR 40,000` instead of `PKR 4,000`).
 7. **Unified History Filters, Mobile Polish, and Demo Account Seed:** Combine expenses and settlements into a filterable chronological feed (by **date range, category, and member**), test every screen at `375px` mobile width, and seed the pre-verified instructor test account. Stretch features are touched only after Step 7 is live and verified.
 
 ### Risky or Hard Parts and How I Will Deal With Them First
 * **Indivisible Splits and Post-Settlement Edits:** Splitting `PKR 100` three ways leaves 1 leftover paisa, and editing or deleting an older expense after a settlement can flip who owes whom. I deal with this in **Step 1** using integer paisas and recalculating net balances dynamically from `(Expenses + Settlements)` rather than mutating stored balance counters, backed by unit tests before writing any UI.
-* **Broken Splits When Editing Expenses:** If a 4-way expense is edited into a 3-way split, naive row updates can leave the 4th person's old split behind—or fail halfway and leave `sum(splits) !== total`. In **Step 5**, every create/edit runs inside one `db.transaction()` that validates the exact paisa sum on the server, updates the expense, deletes its previous split rows, and inserts the new splits atomically.
+* **Broken Splits When Editing Expenses:** If a 4-way expense is edited into a 3-way split, naive row updates can leave the 4th person's old split behind, or fail halfway and leave `sum(splits) !== total`. In **Step 5**, every create/edit runs inside one `db.transaction()` that validates the exact paisa sum on the server, updates the expense, deletes its previous split rows, and inserts the new splits atomically.
 * **Production Auth, SMTP, and Pooler Surprises:** Default Supabase mail limits (2/hr) and serverless Postgres connection pooling (`{ prepare: false }` on port `6543`) commonly break apps during late deployment. Configuring custom SMTP and deploying the walking skeleton in **Step 2** gets those infrastructure issues out of the way on Day 1.
 * **Losing Invite Context During Sign-Up:** If an unauthenticated friend opens a group invite link, gets sent to `/signup`, and lands on an empty dashboard afterward, the invite flow feels broken. In **Step 4**, the invite URL is preserved via `?next=/invite/[token]` through sign-up/login so they return straight to the group join confirmation page.
 
@@ -104,7 +104,7 @@ Every tool chosen below runs on its free tier. Instead of picking defaults blind
 ## 3. Data Model
 
 ### Entities and How They Fit Together
-Think of the database as a shared group ledger where we record raw facts—who joined, what bills were paid, how each bill was divided, and what repayments were made—and derive everything else from those facts:
+Think of the database as a shared group ledger where we record raw facts (who joined, what bills were paid, how each bill was divided, and what repayments were made) and derive everything else from those facts:
 
 1. **`users`:** Public user profile (`id` matching the Supabase Auth UUID, `email`, `full_name`, `created_at`). Instead of attaching a hidden SQL trigger to `auth.users` (which isn't tracked cleanly in ORM migrations and can crash sign-up if metadata is missing), I run an idempotent `INSERT ... ON CONFLICT (id) DO NOTHING` strictly during Sign-Up, Login, and `/auth/callback`. Keeping it out of `requireAuth()` prevents every read-only page load from running a Postgres write, avoids row-lock contention on parallel Server Component fetches, and prevents overwriting display-name updates.
 2. **`groups`:** A shared space like `"Hostel Room 12"` (`id`, `name`, `description`, `invite_token` unique random string with at least 128 bits of cryptographic entropy via `crypto.randomBytes(16).toString('base64url')`, `created_by`, `created_at`). Keeping `invite_token` separate from `groups.id` means the group owner can reset a leaked WhatsApp invite link without breaking the group's primary ID. Deleting a group is blocked unless **every member's net balance is `PKR 0.00`**, so cascade deletion cannot wipe unpaid debt. *(Shareable link is my primary MVP invite path; `group_invites` below adds optional direct email tracking.)*
@@ -128,7 +128,7 @@ Think of the database as a shared group ledger where we record raw facts—who j
 
 #### 2. Separate `settlements` Table vs. Recording Settlements Inside `expenses`
 * **Option A: Store a Settlement as a Special Expense (`is_settlement = true`)**
-  * *Why I rejected it:* It makes fetching a combined feed slightly shorter, but repayments aren't spending—they have no category and always involve exactly two people. Mixing them into `expenses` risks double-counting repayments in category totals or spending charts if any query forgets `WHERE is_settlement = false`.
+  * *Why I rejected it:* It makes fetching a combined feed slightly shorter, but repayments aren't spending. They have no category and always involve exactly two people. Mixing them into `expenses` risks double-counting repayments in category totals or spending charts if any query forgets `WHERE is_settlement = false`.
 * **Option B (Chosen): Dedicated `settlements` Table**
   * *Why I picked it:* Keeps spending and repayments cleanly separated, enforces `CHECK (paid_by <> paid_to)` at the table level, and still merges easily with expenses in chronological order on the History screen.
 
@@ -138,7 +138,7 @@ Think of the database as a shared group ledger where we record raw facts—who j
 * **Option B (Chosen): Soft Delete (`deleted_at`, `deleted_by`) and Soft Leave (`left_at`)**
   * *Why I picked it:* Setting `deleted_at` removes an expense or settlement from active balances while letting group members view deleted items (with who deleted them) and restore mistakes in one click. Setting `left_at` (allowed only when that member's net balance is `0`) hides former members from *new* splits while preserving past bills.
   * *Important nuance (Ledger Lock & SQL JOIN Trap):*
-    1. **Do NOT filter ledger rows by `left_at IS NULL` when computing balances:** Balance queries must read directly from `expenses`, `expense_splits`, and `settlements` filtered **only by `group_id = $1 AND deleted_at IS NULL`**—never `INNER JOIN group_members ... WHERE left_at IS NULL`, which would drop a departed member's settlements and break the remaining members' zero-sum balances. Former members are excluded only from the UI split picker for *new* bills and hidden from Balances once their net is `0`.
+    1. **Do NOT filter ledger rows by `left_at IS NULL` when computing balances:** Balance queries must read directly from `expenses`, `expense_splits`, and `settlements` filtered **only by `group_id = $1 AND deleted_at IS NULL`**, never `INNER JOIN group_members ... WHERE left_at IS NULL`, which would drop a departed member's settlements and break the remaining members' zero-sum balances. Former members are excluded only from the UI split picker for *new* bills and hidden from Balances once their net is `0`.
     2. **Lock historical entries involving departed members:** Editing, soft-deleting, or restoring any expense or settlement where a participant (`paid_by`, `paid_to`, or any `expense_splits.user_id`) has `left_at IS NOT NULL` is blocked on the server (until that person re-joins). Otherwise, changing an old bill would create a non-zero "zombie debt" for someone who no longer has access to the group.
     3. **Composite FK boundary:** A composite foreign key `(group_id, paid_by) -> group_members(group_id, user_id)` on `expenses` and `settlements` proves the payer was once a member of that group, but it cannot cover `expense_splits` (which has no `group_id` column) and cannot prove someone is *currently* active (`left_at IS NULL`). Both checks run in server validation inside the transaction.
 
@@ -147,7 +147,7 @@ Think of the database as a shared group ledger where we record raw facts—who j
 * **Option A for Access Control: Browser `supabase-js` + Full RLS Policies + `SECURITY DEFINER` RPCs**
   * *Why I rejected it:* Writing RLS policies on `group_members` that query `group_members` commonly triggers infinite recursion, and requires custom SQL `SECURITY DEFINER` functions just to preview an invite link or save multi-row splits.
 * **Option B (Chosen): Server-Side Drizzle Checks + Default-Deny RLS Firewall**
-  * *Why I picked it:* Since `@supabase/ssr` still sends the public `anon` key to the browser for authentication, leaving RLS off on `public` tables would let anyone in DevTools query `/rest/v1/expenses` directly. Instead, I am enabling `ROW LEVEL SECURITY` on every `public` table with **zero permissive policies**—blocking all direct client REST access by default—while all legitimate reads and writes go through Next.js server routes using Drizzle and my `requireGroupMember()` guard. The app never needs Supabase's `service_role` key at runtime, and the database URL stays a server-only environment variable (never prefixed `NEXT_PUBLIC_`).
+  * *Why I picked it:* Since `@supabase/ssr` still sends the public `anon` key to the browser for authentication, leaving RLS off on `public` tables would let anyone in DevTools query `/rest/v1/expenses` directly. Instead, I am enabling `ROW LEVEL SECURITY` on every `public` table with **zero permissive policies** (blocking all direct client REST access by default), while all legitimate reads and writes go through Next.js server routes using Drizzle and my `requireGroupMember()` guard. The app never needs Supabase's `service_role` key at runtime, and the database URL stays a server-only environment variable (never prefixed `NEXT_PUBLIC_`).
 
 ---
 
@@ -160,7 +160,7 @@ Think of the database as a shared group ledger where we record raw facts—who j
   * *Why I rejected it:* Exact inside Postgres, but JavaScript has no native decimal type, so Postgres drivers return `NUMERIC` columns as strings (`"33.33"`). Every calculation in TypeScript would then need a decimal library, and one accidental `Number(val)` brings float bugs right back. (To be fair, drivers return `BIGINT` as a string by default too, because it can exceed JavaScript's safe range. The difference is that integer paisa values stay far inside the safe range, so one setting, Drizzle's `mode: 'number'`, turns them into plain numbers without losing anything.)
 * **Option C (Chosen): Integer Paisas (`BIGINT` in Postgres, Safe Integers in TypeScript)**
   * *Why I picked it:* Every amount is stored in paisas (`1 PKR = 100 paisas`, so `PKR 100.50` becomes `10050`). Addition, subtraction, integer division (`Math.floor(total / k)`), and remainders (`total % k`) stay exact in standard JS integers (safe up to ~PKR 90 trillion; I cap single bills at a sensible `PKR 10,000,000`). Formatting back to `"PKR 100.50"` happens only when displaying on screen.
-  * *Parsing user input safely:* People in Pakistan naturally type commas like `"12,000"`. Before validating, my parser trims spaces and strips commas (`input.trim().replace(/,/g, "")`), checks `/^\d+(\.\d{1,2})?$/` (rejecting negative numbers or extra decimals like `"10.555"`), splits on `"."`, pads fractional digits to two places, and computes `rupees * 100 + paisas` using integers—never `parseFloat(x) * 100`. Removing every comma also accepts lakh-style grouping (`"1,00,000"`). A typo such as `"1,2,3"` becomes `123`, so the form always shows the parsed amount (`PKR 123.00`) before saving.
+  * *Parsing user input safely:* People in Pakistan naturally type commas like `"12,000"`. Before validating, my parser trims spaces and strips commas (`input.trim().replace(/,/g, "")`), checks `/^\d+(\.\d{1,2})?$/` (rejecting negative numbers or extra decimals like `"10.555"`), splits on `"."`, pads fractional digits to two places, and computes `rupees * 100 + paisas` using integers, never `parseFloat(x) * 100`. Removing every comma also accepts lakh-style grouping (`"1,00,000"`). A typo such as `"1,2,3"` becomes `123`, so the form always shows the parsed amount (`PKR 123.00`) before saving.
 
 ### 2. Indivisible Splits (`PKR 100` Split Three Ways) and Fairness
 `PKR 100.00` is `10,000` paisas. Divided across 3 people, each base share is `Math.floor(10000 / 3) = 3,333` paisas (`PKR 33.33`), leaving a remainder of `R = 10000 % 3 = 1` paisa (`PKR 0.01`). In any $k$-way equal split, `0 <= R < k`, so `R` people must pay `base + 1` and the rest pay `base`.
@@ -171,7 +171,7 @@ Think of the database as a shared group ledger where we record raw facts—who j
   * *Why I rejected it:* It rotates nicely when friends take turns paying, **but** it creates a weird edit side effect: if someone edits an expense just to fix *who paid the waiter* (`Ali` → `Sara`), everyone's share of the meal shifts by 1 paisa even though the meal itself didn't change.
 * **Option C (Chosen): First `R` Participants Sorted by `user_id`**
   * *How it works & fairness:* Sort selected participant IDs ascending with a plain character comparison (not `localeCompare`, which can order differently on different devices); the first `R` people get `base + 1` (`3,334` paisas = `PKR 33.34`) and the rest get `base` (`3,333` paisas = `PKR 33.33`). It works identically even if the payer isn't part of the split (e.g., Ali buys lunch for Sara and Usman). For equal splits, `amount_paisa` must be at least `participants.length` (minimum 1 paisa per person) so zero-paisa rows are never silently dropped and forgotten when reopening the Edit form.
-  * *Is it fair?* Slightly biased by 1 paisa per indivisible bill toward whoever sorts first—across 100 uneven bills, that adds up to at most `100 paisas = PKR 1.00`. Accepting a sub-rupee cumulative difference keeps the split 100% predictable, unaffected by payer edits, and trivial to verify by hand. *(For custom exact splits, every share is entered explicitly and rejected unless `sum(splits) === amount_paisa`; if percentage/share stretch splits are added later, they would use the largest-remainder method instead.)*
+  * *Is it fair?* Slightly biased by 1 paisa per indivisible bill toward whoever sorts first. Across 100 uneven bills, that adds up to at most `100 paisas = PKR 1.00`. Accepting a sub-rupee cumulative difference keeps the split 100% predictable, unaffected by payer edits, and trivial to verify by hand. *(For custom exact splits, every share is entered explicitly and rejected unless `sum(splits) === amount_paisa`; if percentage/share stretch splits are added later, they would use the largest-remainder method instead.)*
 
 ### 3. Reducing Balances to the Fewest Payments
 Instead of keeping a messy web of who bought tea or fuel for whom, we first collapse every member $u$ to a single net balance across active (`deleted_at IS NULL`) records:
@@ -200,17 +200,17 @@ Suppose **Ali, Bilal, Sara, and Usman** take a weekend trip:
 3. **Bilal** pays **PKR 1,000** for Snacks, custom split between Bilal (`500`) and Usman (`500`) (→ 1 raw IOU).
 *(Bill-by-bill, that's **7 separate IOUs**. Netting direct pairs only helps Ali↔Sara, which owe each other in both directions, so it still leaves **6 transfers**.)*
 
-* **Step 1 — Net Balances:**
+* **Step 1: Net Balances:**
   * **Ali:** `10,000 - (2,500 + 1,500 + 0) = +6,000` *(creditor)*
   * **Sara:** `6,000 - (2,500 + 1,500 + 0) = +2,000` *(creditor)*
   * **Bilal:** `1,000 - (2,500 + 1,500 + 500) = -3,500` *(debtor)*
   * **Usman:** `0 - (2,500 + 1,500 + 500) = -4,500` *(debtor)*
   * *Zero-sum check:* `+6,000 + 2,000 - 3,500 - 4,500 = 0`.
-* **Step 2 — Greedy Rounds:**
+* **Step 2: Greedy Rounds:**
   * **Round 1:** Largest debtor **Usman (`4,500`)** pays largest creditor **Ali (`6,000`)** → **PKR 4,500**. Usman hits `0` (done); Ali drops to `+1,500`.
   * **Round 2:** Remaining creditors re-sort to `[Sara: 2,000, Ali: 1,500]` *(Sara now overtakes Ali!)*. Remaining debtor **Bilal (`3,500`)** pays **Sara (`2,000`)** → **PKR 2,000**. Sara hits `0` (done); Bilal has `1,500` left.
   * **Round 3:** **Bilal (`1,500`)** pays **Ali (`1,500`)** → **PKR 1,500**. Both hit `0`.
-* **Result:** **3 clean payments** (`Usman -> Ali: PKR 4,500`, `Bilal -> Sara: PKR 2,000`, `Bilal -> Ali: PKR 1,500`), and Sara never has to send Ali a rupee. *(If someone later records an over-settlement—say Usman sends Ali PKR 5,000 instead of 4,500—the UI warns before saving, and the formula naturally flips Usman to `+500` without breaking zero-sum.)*
+* **Result:** **3 clean payments** (`Usman -> Ali: PKR 4,500`, `Bilal -> Sara: PKR 2,000`, `Bilal -> Ali: PKR 1,500`), and Sara never has to send Ali a rupee. *(If someone later records an over-settlement, such as Usman sending Ali PKR 5,000 instead of 4,500, the UI warns before saving, and the formula naturally flips Usman to `+500` without breaking zero-sum.)*
 
 ---
 
@@ -218,19 +218,19 @@ Suppose **Ali, Bilal, Sara, and Usman** take a weekend trip:
 
 ### 1. Dividing Work Between Myself and AI
 * **Option A: Prompting AI for End-to-End Features ("Build the expense splitter")**
-  * *Why I rejected it:* When AI invents the schema, validation rules, UI, and tests all at once, subtle bugs hide inside its assumptions—such as using floating-point math, hard-deleting records without an audit trail, or writing unit tests that simply mirror its own broken code.
+  * *Why I rejected it:* When AI invents the schema, validation rules, UI, and tests all at once, subtle bugs hide inside its assumptions, such as using floating-point math, hard-deleting records without an audit trail, or writing unit tests that simply mirror its own broken code.
 * **Option B (Chosen): I Own the Rules, Invariants, and Test Cases; AI Writes Boilerplate Within Those Guardrails**
   * *What I design and decide myself:* Data model constraints (`BIGINT` paisas, `deleted_at` soft deletes, `left_at` soft leave, `owner/member` roles), authorization boundaries (`requireGroupMember` + default-deny RLS), the exact remainder and greedy simplification rules, and the hand-calculated test cases worked out on paper first.
-  * *What I delegate to AI:* Next.js page/form scaffolding, Tailwind mobile layouts, repetitive Drizzle schema/query boilerplate, `Zod` input schemas, and wiring UI state—tasks that are tedious to type by hand and easy to inspect visually or catch with TypeScript.
+  * *What I delegate to AI:* Next.js page/form scaffolding, Tailwind mobile layouts, repetitive Drizzle schema/query boilerplate, `Zod` input schemas, and wiring UI state, which are tedious to type by hand and easy to inspect visually or catch with TypeScript.
 
 ### 2. Giving AI Context Without Drift
 * **Option A: One Continuous Chat Thread Across the Entire Project**
-  * *Why I rejected it:* Long chat histories suffer from attention drift—after 40 turns of debugging UI styling, an assistant starts forgetting early rules like integer paisas or `WHERE deleted_at IS NULL`.
+  * *Why I rejected it:* Long chat histories suffer from attention drift. After 40 turns of debugging UI styling, an assistant starts forgetting early rules like integer paisas or `WHERE deleted_at IS NULL`.
 * **Option B (Chosen): Repo Markdown Files as Shared Memory + Phase-Scoped Chats**
   * *How it works:* `docs/01-approach.md` and `docs/02-plan.md` store the locked schema, naming conventions, money rules, and task list directly in the repository. I split implementation into focused chat sessions per milestone (1. Core Math & DB/Auth Setup → 2. Groups, Expenses & Balances UI → 3. History Filters, QA & Deployment). At the start of each new session, I feed the assistant `01-approach.md`, `02-plan.md`, and the exact schema/type file it needs to touch, so every session starts with clean context and zero guesswork.
 
 ### 3. How I Check That AI Output Is Correct
-1. **Hand-Calculated Tests Before Code:** Before asking AI to write the split or simplification functions, I work out the test inputs and exact paisa outputs by hand in `02-plan.md` and encode them in `Vitest` (plus a property check asserting `sum(netBalances) === 0` after every operation). If AI code fails a pre-committed number, the code gets fixed—never the test.
+1. **Hand-Calculated Tests Before Code:** Before asking AI to write the split or simplification functions, I work out the test inputs and exact paisa outputs by hand in `02-plan.md` and encode them in `Vitest` (plus a property check asserting `sum(netBalances) === 0` after every operation). If AI code fails a pre-committed number, the code gets fixed, never the test.
 2. **Line-by-Line Audit of Money and Database Queries:** Every query or handler that touches money or group data is checked manually against four questions:
    * Does it reject floats (`parseFloat` banned; integer paisas only)?
    * Does it filter `WHERE deleted_at IS NULL` so deleted bills don't sneak back into balances?
@@ -250,7 +250,7 @@ Suppose **Ali, Bilal, Sara, and Usman** take a weekend trip:
    * *What could go wrong:* Prepared statements fail intermittently through Supabase's transaction pooler (`port 6543`) on serverless functions.
    * *Plan:* Pass `{ prepare: false }` to Drizzle's `postgres` client from the start and verify database writes on the live Vercel URL during Step 2 on Day 1, rather than waiting until submission night.
 3. **Direct Browser Access via Public `anon` Key**
-   * *What could go wrong:* Even though app queries run on the server via Drizzle, `@supabase/ssr` ships the project URL and `anon` key to the browser for login—if `public` tables leave RLS disabled, anyone in DevTools can read or wipe rows via REST.
+   * *What could go wrong:* Even though app queries run on the server via Drizzle, `@supabase/ssr` ships the project URL and `anon` key to the browser for login. If `public` tables leave RLS disabled, anyone in DevTools can read or wipe rows via REST.
    * *Plan:* Enable `ROW LEVEL SECURITY` with **zero permissive policies** on every `public` table so PostgREST denies all direct client queries by default.
 4. **AI-Introduced Logic Bugs (Float Drift, Stale Splits on Edit, Missing Soft-Delete Filter)**
    * *What could go wrong:* AI-generated update handlers often forget `deleted_at IS NULL` or update splits in place (leaving orphan split rows when a 4-way split is edited down to 3 people).
@@ -261,9 +261,9 @@ Suppose **Ali, Bilal, Sara, and Usman** take a weekend trip:
 
 ### Product Risks
 1. **A Member Deleting an Expense Others Depend On**
-   * *What could go wrong:* In a collaborative group, a roommate could accidentally tap delete on a PKR 18,000 rent bill—or delete an entry during a disagreement—wiping out money owed to the payer.
+   * *What could go wrong:* In a collaborative group, a roommate could accidentally tap delete on a PKR 18,000 rent bill, or delete an entry during a disagreement, wiping out money owed to the payer.
    * *Plan:* Require a confirmation dialog before deleting, and use **soft deletes** (`deleted_at`, `deleted_by`) instead of hard deletion. Deleted expenses drop out of active balances immediately, remain visible in a **"Deleted Items"** section showing *who* deleted them, and can be restored in one click by any active group member.
-2. **Someone Leaving a Group With Unpaid Debt — or Owner Leaving / Deleting an Unsettled Group**
+2. **Someone Leaving a Group With Unpaid Debt, or Owner Leaving / Deleting an Unsettled Group**
    * *What could go wrong:* If a member owing PKR 4,000 leaves, balances stop summing to zero. If a sole `'owner'` leaves without transfer, nobody can manage the group; if an owner deletes a group with unpaid debt, balances vanish; and if someone edits/restores a past bill involving a departed member, that departed user gets a zombie debt in a group they can no longer access.
    * *Plan:* Block leaving/removal on the server unless that member's net balance is `PKR 0.00`, use `left_at` (soft leave) to preserve past history, auto-promote the earliest active member if the sole owner leaves, block group deletion unless every member's balance is `PKR 0.00`, and lock historical entries involving a `left_at` member from edits, soft-deletes, or restores unless they re-join.
 3. **Mistyped Expenses or Accidental Over-Settlements**

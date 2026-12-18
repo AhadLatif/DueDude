@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { VercelTelemetry } from "@/components/observability/VercelTelemetry";
 import { MobileNavProvider } from "@/components/ui/MobileNavProvider";
 import { ToastProvider } from "@/components/ui/ToastProvider";
-import { plusJakartaSans } from "./fonts";
+import { interNumbers, plusJakartaSans } from "./fonts";
 import "./globals.css";
 
 const APP_METADATA_BASE = (() => {
@@ -17,7 +17,7 @@ const APP_METADATA_BASE = (() => {
 
 export const metadata: Metadata = {
   metadataBase: APP_METADATA_BASE,
-  title: "DueDude — Shared Expense Splitter",
+  title: "DueDude | Shared Expense Splitter",
   description:
     "Split shared PKR bills accurately, track group balances, and settle up in the fewest transfers.",
   icons: {
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   },
   manifest: "/site.webmanifest",
   openGraph: {
-    title: "DueDude — Shared Expense Splitter",
+    title: "DueDude | Shared Expense Splitter",
     description:
       "Split shared PKR bills accurately, track group balances, and settle up in the fewest transfers.",
     images: [
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
         url: "/og-image-light.png",
         width: 1200,
         height: 630,
-        alt: "DueDude — Shared Expense Splitter",
+        alt: "DueDude | Shared Expense Splitter",
       },
     ],
   },
@@ -59,7 +59,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={plusJakartaSans.variable}>
+    <html
+      lang="en"
+      className={`${plusJakartaSans.variable} ${interNumbers.variable}`}
+    >
       <body className="min-h-dvh font-sans antialiased">
         <ToastProvider>
           <MobileNavProvider>{children}</MobileNavProvider>

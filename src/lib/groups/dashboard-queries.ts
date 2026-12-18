@@ -159,7 +159,7 @@ function toNumberMap(
 /**
  * Loads dashboard group cards and top-level KPI totals using five parallel `SUM ... GROUP BY`
  * queries instead of pulling every historical expense and split row into Node memory. Ledger
- * queries filter only on `deleted_at IS NULL`—never on `group_members.left_at`—so past bills
+ * queries filter only on `deleted_at IS NULL` (never on `group_members.left_at`) so past bills
  * involving members who later settled and left still balance out accurately.
  */
 export const getDashboardOverview = cache(

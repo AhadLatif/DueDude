@@ -71,7 +71,7 @@ export function isTransientDbError(err: unknown): boolean {
 
 /**
  * Retries read-only queries once after a short delay when the connection pooler drops a socket
- * or times out waking up. Only wrap idempotent reads with this—writes run inside `db.transaction()`
+ * or times out waking up. Only wrap idempotent reads with this, because writes run inside `db.transaction()`
  * and shouldn't be blindly re-run if a commit's outcome was uncertain.
  */
 export async function withDbReadRetry<T>(

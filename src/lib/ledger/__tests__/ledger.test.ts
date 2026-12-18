@@ -53,8 +53,8 @@ function assertZeroSumAndFullClearance(
   }
 }
 
-describe("DueDude Ledger — 8 Pre-Calculated Test Cases (docs/02-plan.md Section 5.2)", () => {
-  it("Test Case 1 — Assignment Brief Baseline (3-Way Equal Split)", () => {
+describe("DueDude Ledger: 8 Pre-Calculated Test Cases (docs/02-plan.md Section 5.2)", () => {
+  it("Test Case 1: Assignment Brief Baseline (3-Way Equal Split)", () => {
     const members = ["u1", "u2", "u3"];
 
     // Expense 1: u1 (Ali) pays PKR 9,000.00 (900,000 paisas), equal split [u1, u2, u3] -> 300,000 each
@@ -97,7 +97,7 @@ describe("DueDude Ledger — 8 Pre-Calculated Test Cases (docs/02-plan.md Sectio
     assertZeroSumAndFullClearance(netBalances, transfers);
   });
 
-  it("Test Case 2 — Indivisible Equal Split (PKR 100.00 ÷ 3) + Non-Participant Payer", () => {
+  it("Test Case 2: Indivisible Equal Split (PKR 100.00 ÷ 3) + Non-Participant Payer", () => {
     const groupMembers = ["u1", "u2", "u3", "u4"];
     const totalPaisa = parsePkrToPaisa("100.00");
     expect(totalPaisa).toBe(10_000);
@@ -150,7 +150,7 @@ describe("DueDude Ledger — 8 Pre-Calculated Test Cases (docs/02-plan.md Sectio
     assertZeroSumAndFullClearance(netBalances, transfers);
   });
 
-  it("Test Case 3 — String-to-Paisa Parsing & Custom Split Exact-Sum Validation", () => {
+  it("Test Case 3: String-to-Paisa Parsing & Custom Split Exact-Sum Validation", () => {
     // 1. Comma-formatted strings + exact custom split match
     const total1 = parsePkrToPaisa("12,500.50");
     const splitU1 = parsePkrToPaisa("5,000.50");
@@ -207,7 +207,7 @@ describe("DueDude Ledger — 8 Pre-Calculated Test Cases (docs/02-plan.md Sectio
     );
   });
 
-  it("Test Case 4 — 4-Person Multi-Creditor Dynamic Lead Swap", () => {
+  it("Test Case 4: 4-Person Multi-Creditor Dynamic Lead Swap", () => {
     const members = ["u1", "u2", "u3", "u4"]; // Ali, Bilal, Sara, Usman
 
     // E1: u1 pays 1,000,000 (PKR 10,000), equal 4-way (250,000 each)
@@ -249,7 +249,7 @@ describe("DueDude Ledger — 8 Pre-Calculated Test Cases (docs/02-plan.md Sectio
     assertZeroSumAndFullClearance(netBalances, transfers);
   });
 
-  it("Test Case 5 — Tie-Breaking Stability & Exact Pair Cancellation", () => {
+  it("Test Case 5: Tie-Breaking Stability & Exact Pair Cancellation", () => {
     const forwardOrderBalances = {
       u1: 100_000,
       u2: 100_000,
@@ -277,7 +277,7 @@ describe("DueDude Ledger — 8 Pre-Calculated Test Cases (docs/02-plan.md Sectio
     assertZeroSumAndFullClearance(forwardOrderBalances, transfersForward);
   });
 
-  it("Test Case 6 — Partial Settlement + Over-Settlement Direction Flip", () => {
+  it("Test Case 6: Partial Settlement + Over-Settlement Direction Flip", () => {
     const members = ["u1", "u2"];
     const expense: LedgerExpenseInput = {
       id: "e1",
@@ -325,7 +325,7 @@ describe("DueDude Ledger — 8 Pre-Calculated Test Cases (docs/02-plan.md Sectio
     assertZeroSumAndFullClearance(stepBBalances, stepBTransfers);
   });
 
-  it("Test Case 7 — Soft-Deleted Expense Exclusion & Soft-Leave (left_at) Rules", () => {
+  it("Test Case 7: Soft-Deleted Expense Exclusion & Soft-Leave (left_at) Rules", () => {
     const memberIds = ["u1", "u2", "u3"];
 
     // Start from Test Case 1, then soft-delete Expense 2 (u2's 300,000 bill gets deletedAt)
@@ -432,7 +432,7 @@ describe("DueDude Ledger — 8 Pre-Calculated Test Cases (docs/02-plan.md Sectio
     );
   });
 
-  it("Test Case 8 — Known Greedy vs. Exact Subset Boundary (6-Person Group)", () => {
+  it("Test Case 8: Known Greedy vs. Exact Subset Boundary (6-Person Group)", () => {
     const netBalances = {
       u1: 70_000,
       u2: 40_000,
@@ -463,7 +463,7 @@ describe("DueDude Ledger — 8 Pre-Calculated Test Cases (docs/02-plan.md Sectio
   });
 });
 
-describe("DueDude Ledger — Defensive Invariants & Edge Cases", () => {
+describe("DueDude Ledger: Defensive Invariants & Edge Cases", () => {
   it("parses Pakistani lakh grouping, single-digit decimals, allowZero, and rejects max overflow", () => {
     expect(parsePkrToPaisa("  1,00,000 ")).toBe(10_000_000);
     expect(parsePkrToPaisa("450.5")).toBe(45_050);

@@ -515,7 +515,7 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
           <p className="flex items-center gap-2 text-[12px] leading-[17px] text-text-secondary">
             <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
             <span>
-              Demo data stays in this browser only — new accounts start fresh.
+              Demo data stays in this browser only. New accounts start fresh.
             </span>
           </p>
 

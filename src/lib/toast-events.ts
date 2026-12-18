@@ -23,7 +23,7 @@ export interface RouteToastSpec {
 const ROUTE_TOAST_MAP: Record<RouteToastCode, RouteToastSpec> = {
   email_verified: {
     variant: "success",
-    title: "Email verified — welcome to DueDude!",
+    title: "Email verified. Welcome to DueDude!",
   },
   email_updated: {
     variant: "success",
@@ -40,7 +40,7 @@ const ROUTE_TOAST_MAP: Record<RouteToastCode, RouteToastSpec> = {
   },
   signed_up: {
     variant: "success",
-    title: "Account created — welcome to DueDude!",
+    title: "Account created. Welcome to DueDude!",
   },
   logged_in: {
     variant: "success",

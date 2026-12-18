@@ -7,7 +7,7 @@ import { type GroupMemberLedgerState, LedgerError } from "./types";
 
 /**
  * Checks whether a member can leave (or be removed from) a group: their net balance must be
- * exact `0` paisas, and—when `activeMemberCount` is passed—at least one other active member
+ * exact `0` paisas, and (when `activeMemberCount` is passed) at least one other active member
  * must remain so the group isn't left empty without being deleted.
  */
 export function canMemberLeaveGroup(

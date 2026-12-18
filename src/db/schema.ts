@@ -243,7 +243,7 @@ export const expenseSplits = pgTable(
 
 /**
  * Repayments recorded between two members of the same group to clear balances. Settlements
- * are immutable once saved—if someone enters the wrong amount, they soft-delete it (`deletedAt`)
+ * are immutable once saved. If someone enters the wrong amount, they soft-delete it (`deletedAt`)
  * and record a new one so repayment history stays auditable.
  */
 export const settlements = pgTable(

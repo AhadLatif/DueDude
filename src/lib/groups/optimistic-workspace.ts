@@ -152,7 +152,7 @@ function recomputeWorkspace(
   };
 }
 
-// Reducer for React's `useOptimistic` hook on the group workspace—applies expense and settlement
+// Reducer for React's `useOptimistic` hook on the group workspace. Applies expense and settlement
 // changes immediately on the client and rolls back automatically if the Server Action fails.
 export function applyWorkspaceOptimisticMutation(
   state: GroupWorkspaceData,

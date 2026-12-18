@@ -31,7 +31,7 @@ export default function GroupWorkspaceError({
             Could not load group right now
           </h1>
           <p className="mt-2 max-w-[320px] text-[13px] leading-[19px] text-text-secondary">
-            The database took too long to respond. Retry in a moment — none of
+            The database took too long to respond. Retry in a moment. None of
             your ledger entries were changed.
           </p>
         </div>

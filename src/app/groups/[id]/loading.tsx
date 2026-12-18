@@ -173,7 +173,7 @@ export default function GroupWorkspaceLoading() {
               </button>
             </div>
 
-            {/* Only the changing PKR amount strips shimmer — card titles and chrome stay rock-solid */}
+            {/* Only the changing PKR amount strips shimmer, while card titles and chrome stay rock-solid */}
             <section className="mt-6 grid grid-cols-3 gap-5">
               <div className="flex min-h-[132px] flex-col justify-between rounded-[20px] bg-background-dark p-5 text-white shadow-[0_8px_24px_-4px_rgba(17,17,17,0.16)]">
                 <div className="flex items-center justify-between gap-2">

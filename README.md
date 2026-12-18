@@ -11,8 +11,8 @@ DueDude tracks every bill and repayment in integer **paisas** (`100 paisas = PKR
 ### Accounts and Auth
 - **Cookie-based sessions:** Email and password login powered by Supabase Auth and `@supabase/ssr`.
 - **Cross-device email verification:** Uses `token_hash` links at `/auth/callback`, so confirmation works even when opened in a different browser or mail app.
-- **Bot protection:** Optional Cloudflare Turnstile verification (`interaction-only`) on login, sign-up, and password reset paired with Supabase Auth.
 - **Interactive demo:** Full browser-local sandbox at `/demo` (stored in `localStorage`) so visitors can explore balances, splits, and settlements before creating an account.
+- **Rate limiting and cooldowns:** Distributed Upstash Redis REST limits on login, sign-up, password reset, and authenticated writes paired with live UI cooldown timers and Vercel Firewall at the Edge.
 - **Account controls:** Includes `/forgot-password`, `/reset-password`, profile editing at `/profile`, and balance-gated account deletion.
 - **Safe deletion:** Accounts with `PKR 0.00` net balance across all groups can be deleted. Shared ledger history stays zero-sum by clearing personal fields and renaming the profile to `"Deleted User"`.
 
@@ -24,7 +24,7 @@ DueDude tracks every bill and repayment in integer **paisas** (`100 paisas = PKR
 - **Ownership handoff:** When a sole owner leaves a group with active members left, ownership moves to the earliest-joined active member.
 
 ### Expenses and Splits
-- **Six categories:**  For now categorize bills under `food`, `rent`, `transport`, `utilities`, `entertainment`, or `other`, more categories will come later. 
+- **Six categories:** Categorize bills under `food`, `rent`, `transport`, `utilities`, `entertainment`, or `other`.
 - **Equal and custom splits:** Split evenly or type exact PKR shares per participant.
 - **Deterministic remainders:** Uneven equal splits assign extra paisas in sorted `user_id` order, so editing who paid never changes individual shares.
 - **Strict validation:** Every write checks `sum(splits) === amount_paisa` on the server before saving.
@@ -40,7 +40,8 @@ DueDude tracks every bill and repayment in integer **paisas** (`100 paisas = PKR
 - **Departed member lock:** Entries involving someone who already left (`left_at`) cannot be edited, deleted, or restored.
 
 ### Mobile and Desktop Experience
-- **Responsive shell:** Native `<dialog>` bottom sheets and a bottom dock on mobile (`< lg`), paired with a collapsible two-level dark sidebar and KPI cards on desktop (`lg+`).
+- **Responsive shell:** Native `<dialog>` bottom sheets and a persistent root-level bottom navigation dock on mobile (`< lg`), paired with a collapsible two-level dark sidebar and KPI cards on desktop (`lg+`).
+- **Typography:** Self-hosted `Plus Jakarta Sans` for UI text paired with `Inter` for tabular numeric figures and balances.
 - **Saved layouts and pins:** Supports pinned groups (stored in PostgreSQL) and switchable `Cards`, `List`, and `Tiles` dashboard views synced with a cookie and `localStorage` to avoid load flicker.
 - **Light prefetching:** Keeps the top 3 recently opened groups in `localStorage` and warms static route shells sequentially during browser idle time without triggering background database reads.
 
@@ -50,9 +51,10 @@ DueDude tracks every bill and repayment in integer **paisas** (`100 paisas = PKR
 | :--- | :--- | :--- |
 | Framework | Next.js 15.5, React 19 | App Router, Server Components, Server Actions, `useOptimistic` |
 | Language | TypeScript 5 | Strict static typing |
-| Styling & UI | Tailwind CSS 4, Lucide, react-hot-toast | Design tokens in `src/app/globals.css`, icons, toasts |
+| Styling & UI | Tailwind CSS 4, Lucide, react-hot-toast | Design tokens in `src/app/globals.css`, self-hosted `Plus Jakarta Sans` + `Inter` numbers, icons, toasts |
 | Database & ORM | Supabase PostgreSQL (`ap-south-1`), Drizzle ORM, `postgres` v4 | Pooled queries over Supavisor port `6543` (`prepare: false`, `max_pipeline: 1`) |
 | Auth | Supabase Auth, `@supabase/ssr` | HTTP-only cookie sessions, `getClaims()`, `getUser()` |
+| Rate Limiting | Vercel Firewall, Upstash Redis REST | Edge IP throttle plus zero-dependency atomic Lua limits with SHA-256 keys and fail-open fallback |
 | Validation & Tests | Zod 4, Vitest 3 | Schema validation, Unicode input cleanup, unit and guard tests |
 | Hosting & CI | Vercel (`bom1` Mumbai), GitHub Actions | Typecheck, lint, test, and production build checks |
 
@@ -73,6 +75,9 @@ DueDude tracks every bill and repayment in integer **paisas** (`100 paisas = PKR
 5. **Consistent timezones**
    Date-only calendar values (`YYYY-MM-DD`) format in `UTC` so dates never shift across midnight (`src/lib/dates.ts`). Audit timestamps render in `Asia/Karachi` so server HTML matches local PKR users.
 
+6. **Rate limiting and abuse protection**
+   Vercel Firewall absorbs abusive POST bursts and `/invite/` floods at the Edge. On the server, `src/lib/rate-limit/` enforces atomic Lua fixed windows over Upstash Redis REST with SHA-256 hashed identifiers (zero raw IPs or emails stored), a 2-minute wrong-password lockout (cleared on successful login), 60-second email cooldowns on sign-up and password reset, per-user write limits (`30 / 60s`), and strict 1500ms fail-open fallback so an outage never blocks real users.
+
 
 ## Project Layout
 
@@ -91,10 +96,12 @@ DueDude tracks every bill and repayment in integer **paisas** (`100 paisas = PKR
 │   ├── db/                    # Drizzle schema, Supavisor pool, locks, retry helpers
 │   ├── lib/
 │   │   ├── auth/              # Server auth and group permission guards
+│   │   ├── demo/              # Browser-local /demo store, seed data, and selectors
 │   │   ├── groups/            # Group queries, pins, view mode, MRU, history helpers
 │   │   ├── ledger/            # Integer-paisa split, balance, debt math
 │   │   ├── navigation/        # Sequential idle shell prefetcher and nav store
 │   │   ├── observability/     # Telemetry and token URL redaction
+│   │   ├── rate-limit/        # Zero-dependency Upstash Redis REST limiter and cooldowns
 │   │   ├── supabase/          # Browser, server, and middleware SSR clients
 │   │   └── validation/        # Zod schemas and input sanitization
 │   └── middleware.ts          # Auth session refresh and route protection
@@ -131,7 +138,8 @@ cp .env.example .env
 | `DATABASE_URL` | Server-only PostgreSQL transaction pooler URL (port `6543`) |
 | `NEXT_PUBLIC_APP_URL` | App base URL (`http://localhost:3000` in local dev) |
 | `CRON_SECRET` | Bearer secret required by `GET /api/cron/keep-alive` |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Optional Cloudflare Turnstile site key for auth bot protection |
+| `UPSTASH_REDIS_REST_URL` | Optional Upstash Redis REST URL for distributed rate limits and cooldowns |
+| `UPSTASH_REDIS_REST_TOKEN` | Optional Upstash Redis REST token paired with `UPSTASH_REDIS_REST_URL` |
 | `DRIZZLE_LOG` | Optional dev SQL query logging (`"1"` enables, `"0"` disables) |
 
 
@@ -177,10 +185,10 @@ pnpm typecheck
 pnpm lint
 pnpm build
 ```
-Currently the test suite covers **31 test files** and **127 tests**. GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, lint, tests, and production build on pushes to `main` and pull requests.
+Currently the test suite covers **32 test files** and **131 tests**. GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, lint, tests, and production build on pushes to `main` and pull requests.
 
 ## Production Deployment
 
 DueDude runs on Vercel in the **Mumbai (`bom1`)** region alongside Supabase PostgreSQL in **Mumbai (`ap-south-1`)**.
-- Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` (`https://duedude.vercel.app`), `CRON_SECRET`, and (optionally) `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in Vercel Environment Variables.
-- `vercel.json` schedules a daily cron call to `GET /api/cron/keep-alive` at `06:00 UTC` with `Authorization: Bearer <CRON_SECRET>` to keep database activity warm.
+- Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `DATABASE_URL`, `NEXT_PUBLIC_APP_URL` (`https://duedude.vercel.app`), `CRON_SECRET`, and (optionally) `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` in Vercel Environment Variables.
+- `vercel.json` schedules a daily cron call to `GET /api/cron/keep-alive` at `06:00 UTC` with `Authorization: Bearer <CRON_SECRET>` to keep both Supabase Postgres and Upstash Redis warm.

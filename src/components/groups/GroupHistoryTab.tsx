@@ -620,7 +620,7 @@ export function GroupHistoryTab({
               </div>
               {isDateRangeInvalid ? (
                 <p className="mt-2 text-[12px] font-medium text-status-owes-text">
-                  Start date is after end date — adjust dates to see entries.
+                  Start date is after end date. Adjust dates to see entries.
                 </p>
               ) : null}
             </div>

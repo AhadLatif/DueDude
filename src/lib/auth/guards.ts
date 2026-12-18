@@ -202,7 +202,7 @@ export async function loadGroupMemberStates(
 /**
  * Loads an expense and its splits while preventing cross-group IDOR (Insecure Direct Object
  * Reference) tampering. We always read `groupId` from the stored expense row instead of trusting
- * client input, verify active membership in that group, and—when `requireMutable` is set—block
+ * client input, verify active membership in that group, and (when `requireMutable` is set) block
  * edits, deletes, or restores if the payer or any split participant has already left the group.
  */
 export async function requireExpenseAccess(

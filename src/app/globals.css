@@ -83,10 +83,31 @@
   --font-sans:
     var(--font-jakarta), ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-numeric:
+    var(--font-inter), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 }
 
 html {
   font-family: var(--font-sans);
+}
+
+/* Use Inter strictly for numeric currency figures and counters (already marked with `tabular-nums`). */
+.tabular-nums {
+  font-family: var(--font-numeric);
+}
+
+/* Optically center compact pill labels by trimming font ascender/descender leading. */
+@supports (text-box-trim: trim-both) {
+  .duedude-optical-center {
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+  }
+}
+
+@supports not (text-box-trim: trim-both) {
+  .duedude-optical-center {
+    padding-bottom: 1px;
+  }
 }
 
 body {
@@ -471,6 +492,62 @@ input[type="search"]::-webkit-search-results-decoration {
   overflow: hidden;
 }
 
+/* Subtle arrow glide and periodic sheen on the interactive demo CTA button. */
+@keyframes duedude-arrow-nudge {
+  0%,
+  70%,
+  100% {
+    transform: translateX(0);
+  }
+  82% {
+    transform: translateX(5px);
+  }
+  91% {
+    transform: translateX(1.5px);
+  }
+}
+
+@keyframes duedude-cta-sheen {
+  0%,
+  62% {
+    transform: translateX(-130%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(270%) skewX(-20deg);
+  }
+}
+
+.duedude-demo-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 28%,
+    rgba(255, 255, 255, 0.95) 50%,
+    rgba(255, 255, 255, 0.45) 72%,
+    transparent 100%
+  );
+  pointer-events: none;
+  transform: translateX(-130%) skewX(-20deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .duedude-demo-arrow {
+    animation: duedude-arrow-nudge 3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .duedude-demo-cta::after {
+    animation: duedude-cta-sheen 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .duedude-demo-cta:hover .duedude-demo-arrow {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .duedude-sb-slot,
   .duedude-sb-panel-inner,
@@ -481,8 +558,11 @@ input[type="search"]::-webkit-search-results-decoration {
   }
 
   .duedude-sb-slide-in,
-  .duedude-panel-enter {
+  .duedude-panel-enter,
+  .duedude-demo-arrow,
+  .duedude-demo-cta::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
 

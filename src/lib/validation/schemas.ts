@@ -101,7 +101,7 @@ export const pkrAmountStringSchema = z
     }
   });
 
-// Allows blank or "0" inputs for custom split rows—participants left at 0 are stripped out
+// Allows blank or "0" inputs for custom split rows. Participants left at 0 are stripped out
 // later by `validateCustomSplit` once all shares are summed against the bill total.
 export const pkrNonNegativeStringSchema = z
   .string()
