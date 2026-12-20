@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { MoveRight } from "lucide-react";
+import { MailCheck, MoveRight } from "lucide-react";
 import {
   type AuthFormState,
   loginAction,
@@ -113,7 +113,7 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
     if (signupState.status === "error" && signupState.message) {
       toast.error(signupState.message);
     } else if (signupState.status === "check_email") {
-      toast.info("Verification email sent. Check your inbox.");
+      toast.success("Verification email sent. Check your inbox.");
     }
   }, [signupState, toast]);
 
@@ -125,17 +125,12 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
     }
   }, [initialError, toast]);
 
+  // Toggle mode in client state without mutating the pathname across `/login` and `/signup`,
+  // which otherwise causes Next.js App Router to remount the leaf page on Server Action submit
+  // and discard `useActionState` results (like the email verification prompt).
   function handleModeChange(nextMode: "login" | "signup") {
     if (nextMode === activeMode) return;
     setActiveMode(nextMode);
-    if (typeof window !== "undefined") {
-      const basePath = nextMode === "signup" ? "/signup" : "/login";
-      const destination =
-        safeNext !== "/dashboard"
-          ? `${basePath}?next=${encodeURIComponent(safeNext)}`
-          : basePath;
-      window.history.replaceState(null, "", destination);
-    }
   }
 
   return (
@@ -168,9 +163,20 @@ export function AuthScreen({ mode, safeNext, initialError }: AuthScreenProps) {
           {state.status === "check_email" && state.message ? (
             <div
               role="status"
-              className="duedude-panel-enter rounded-[16px] border border-status-settled-border bg-status-settled-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-settled-text"
+              className="duedude-panel-enter flex items-start gap-3 rounded-[16px] border border-status-settled-border bg-status-settled-bg px-4 py-3.5 text-status-settled-text"
             >
-              {state.message}
+              <MailCheck
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-[13px] leading-[18px] font-bold">
+                  Check your email
+                </p>
+                <p className="mt-0.5 text-[12px] leading-[17px] font-medium text-status-settled-text/90">
+                  {state.message}
+                </p>
+              </div>
             </div>
           ) : null}
 

@@ -77,6 +77,8 @@ describe("Auth Server Actions security & enumeration guards (Audit A7 & §2.1)",
 
     const res = await signupAction({ status: "idle" }, form);
     expect(res.status).toBe("check_email");
+    expect(res.email).toBe("existing@example.com");
+    expect(res.message).toMatch(/verification link to existing@example\.com/i);
     // Must NEVER write to public.users before verification
     expect(ensureUserProfileMock).not.toHaveBeenCalled();
     // Bidi override character should be stripped before metadata reaches Supabase Auth.
@@ -213,6 +215,70 @@ describe("Auth Server Actions security & enumeration guards (Audit A7 & §2.1)",
     expect(updateUserMock).toHaveBeenCalledWith({
       password: "new-strong-password-1",
     });
+  });
+
+  it("updatePasswordAction classifies same_password, weak_password, expired session, and generic errors accurately", async () => {
+    const { updatePasswordAction } = await import("../actions");
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    requireAuthMock.mockResolvedValue({
+      id: "11111111-1111-4111-8111-111111111111",
+      email: "ali@example.com",
+    });
+
+    const form = new FormData();
+    form.set("password", "existing-password-1");
+    form.set("confirmPassword", "existing-password-1");
+
+    updateUserMock.mockResolvedValueOnce({
+      error: {
+        status: 422,
+        code: "same_password",
+        message: "New password should be different from the old password.",
+      },
+    });
+    expect(await updatePasswordAction({ status: "idle" }, form)).toEqual({
+      status: "error",
+      message: "New password must be different from your current password.",
+    });
+
+    updateUserMock.mockResolvedValueOnce({
+      error: {
+        status: 422,
+        code: "weak_password",
+        message: "Password is too weak",
+      },
+    });
+    expect(await updatePasswordAction({ status: "idle" }, form)).toEqual({
+      status: "error",
+      message: "Password is too weak. Choose a stronger password.",
+    });
+
+    updateUserMock.mockResolvedValueOnce({
+      error: {
+        status: 401,
+        code: "session_expired",
+        message: "Session expired",
+      },
+    });
+    expect(await updatePasswordAction({ status: "idle" }, form)).toEqual({
+      status: "error",
+      message: "Your reset link has expired. Request a new password reset link.",
+    });
+
+    updateUserMock.mockResolvedValueOnce({
+      error: {
+        status: 500,
+        code: "unexpected_failure",
+        message: "Internal error",
+      },
+    });
+    expect(await updatePasswordAction({ status: "idle" }, form)).toEqual({
+      status: "error",
+      message: "Could not update password. Please try again.",
+    });
+
+    errSpy.mockRestore();
   });
 
   it("short-circuits loginAction with retryAfterSeconds when Upstash lockout is active", async () => {

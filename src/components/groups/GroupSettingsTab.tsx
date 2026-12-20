@@ -586,8 +586,8 @@ export function GroupSettingsTab({
 
           <PrimaryButton
             type="submit"
+            variant="danger"
             loading={isDeletingGroup}
-            className="bg-status-owes-text hover:bg-[#9f1239]"
           >
             Permanently Delete Group
           </PrimaryButton>

@@ -26,6 +26,7 @@ import {
 export interface AuthFormState {
   readonly status: "idle" | "error" | "check_email";
   readonly message?: string;
+  readonly email?: string;
   readonly retryAfterSeconds?: number;
 }
 
@@ -73,6 +74,46 @@ function isRateLimitError(error: { status?: number; message?: string }): boolean
   if (error.status === 429) return true;
   const msg = error.message?.toLowerCase() ?? "";
   return msg.includes("rate limit") || msg.includes("too many requests");
+}
+
+function classifyPasswordUpdateError(error: {
+  status?: number;
+  code?: string;
+  message?: string;
+}): string {
+  const code = error.code?.toLowerCase() ?? "";
+  const msg = error.message?.toLowerCase() ?? "";
+
+  if (
+    code === "same_password" ||
+    msg.includes("different from the old password") ||
+    msg.includes("same password")
+  ) {
+    return "New password must be different from your current password.";
+  }
+
+  if (
+    code === "weak_password" ||
+    msg.includes("weak password") ||
+    msg.includes("password should be at least")
+  ) {
+    return "Password is too weak. Choose a stronger password.";
+  }
+
+  if (
+    error.status === 401 ||
+    error.status === 403 ||
+    code === "session_expired" ||
+    code === "session_not_found" ||
+    code === "reauthentication_needed" ||
+    msg.includes("session") ||
+    msg.includes("expired") ||
+    msg.includes("invalid refresh token")
+  ) {
+    return "Your reset link has expired. Request a new password reset link.";
+  }
+
+  return "Could not update password. Please try again.";
 }
 
 // Signs the user in with Supabase Auth, syncs their `public.users` row (updating email if it
@@ -235,7 +276,8 @@ export async function signupAction(
   if (!data.session || !data.user) {
     return {
       status: "check_email",
-      message: `If ${email} can be registered, a confirmation link is on its way. Open the link in your inbox to continue to DueDude.`,
+      email,
+      message: `We sent a verification link to ${email}. Open it to activate your account, or check spam if you do not see it.`,
     };
   }
 
@@ -316,7 +358,8 @@ export async function requestPasswordResetAction(
 
   return {
     status: "check_email",
-    message: `If an account exists for ${email}, a password reset link is on its way. Open it in your inbox to choose a new password.`,
+    email,
+    message: `If an account exists for ${email}, we sent a reset link to your inbox. Open it to set a new password.`,
   };
 }
 
@@ -377,8 +420,7 @@ export async function updatePasswordAction(
     console.error("[DueDude:auth] updatePasswordAction failed:", error.code ?? "auth_error");
     return {
       status: "error",
-      message:
-        "Could not update password. Request a new password reset link and try again.",
+      message: classifyPasswordUpdateError(error),
     };
   }
 

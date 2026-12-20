@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, MailCheck } from "lucide-react";
 import {
   type AuthFormState,
   requestPasswordResetAction,
@@ -50,7 +50,7 @@ export function ForgotPasswordForm() {
     if (state.status === "error" && state.message) {
       toast.error(state.message);
     } else if (state.status === "check_email") {
-      toast.info("Reset email sent. Check your inbox.");
+      toast.success("Reset email sent. Check your inbox.");
     }
   }, [state, toast]);
 
@@ -84,9 +84,20 @@ export function ForgotPasswordForm() {
           {state.status === "check_email" && state.message ? (
             <div
               role="status"
-              className="rounded-[16px] border border-status-settled-border bg-status-settled-bg px-4 py-3 text-[13px] leading-[18px] font-medium text-status-settled-text"
+              className="duedude-panel-enter flex items-start gap-3 rounded-[16px] border border-status-settled-border bg-status-settled-bg px-4 py-3.5 text-status-settled-text"
             >
-              {state.message}
+              <MailCheck
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-[13px] leading-[18px] font-bold">
+                  Check your email
+                </p>
+                <p className="mt-0.5 text-[12px] leading-[17px] font-medium text-status-settled-text/90">
+                  {state.message}
+                </p>
+              </div>
             </div>
           ) : null}
 

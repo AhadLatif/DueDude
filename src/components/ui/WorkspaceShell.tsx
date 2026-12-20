@@ -91,7 +91,7 @@ export function WorkspaceShell({
 
       <main
         className={cn(
-          "flex min-w-0 flex-1 flex-col rounded-t-[36px] bg-white px-5 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] text-text-primary shadow-[0px_-12px_40px_0px_rgba(0,0,0,0.35)] md:px-8 md:pt-7 lg:rounded-none lg:px-10 lg:py-8 lg:pb-10 lg:shadow-none xl:px-12",
+          "flex min-w-0 flex-1 flex-col rounded-t-[36px] bg-white px-5 pt-6 pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] text-text-primary shadow-[0px_-12px_40px_0px_rgba(0,0,0,0.35)] md:px-8 md:pt-7 lg:rounded-none lg:px-10 lg:py-8 lg:pb-10 lg:shadow-none xl:px-12",
         )}
       >
         {showMobileHandle && (

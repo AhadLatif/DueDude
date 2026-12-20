@@ -119,7 +119,7 @@ body {
 
 @media (max-width: 1023px) {
   html {
-    scroll-padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(6.25rem + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -388,7 +388,8 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [popover].duedude-account-popover {
+  [popover].duedude-account-popover,
+  [popover].duedude-row-menu {
     opacity: 0;
     transition: opacity, transform, display, overlay;
     transition-duration: 0.14s;
@@ -396,15 +397,31 @@ input[type="search"]::-webkit-search-results-decoration {
     transition-behavior: allow-discrete;
   }
 
-  [popover].duedude-account-popover:popover-open {
+  [popover].duedude-account-popover:popover-open,
+  [popover].duedude-row-menu:popover-open {
     opacity: 1;
     transition-duration: 0.12s;
   }
 
   @starting-style {
-    [popover].duedude-account-popover:popover-open {
+    [popover].duedude-account-popover:popover-open,
+    [popover].duedude-row-menu:popover-open {
       opacity: 0;
     }
+  }
+}
+
+/* Anchors row-level kebab menus below and right-aligned with their trigger button. */
+[popover].duedude-row-menu {
+  margin: auto;
+}
+
+@supports (position-area: block-end) {
+  [popover].duedude-row-menu {
+    inset: auto;
+    margin: 6px 0 0 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   }
 }
 

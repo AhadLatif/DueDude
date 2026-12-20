@@ -264,6 +264,19 @@ export async function changePasswordAction(
           message: "Too many password attempts. Please wait a moment and try again.",
         };
       }
+      const errCode = updateError.code?.toLowerCase() ?? "";
+      const errMsg = updateError.message?.toLowerCase() ?? "";
+      if (
+        errCode === "same_password" ||
+        errMsg.includes("different from the old password") ||
+        errMsg.includes("same password")
+      ) {
+        return {
+          status: "error",
+          code: "VALIDATION",
+          message: "New password must be different from your current password.",
+        };
+      }
       return {
         status: "error",
         code: "VALIDATION",

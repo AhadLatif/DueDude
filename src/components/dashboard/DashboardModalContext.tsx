@@ -123,7 +123,7 @@ export function DashboardModalProvider({ children }: { children: ReactNode }) {
         preventBackdropClose={isCreating}
         headerContent={
           <p className="text-center text-[13px] leading-[18px] text-text-on-dark-muted">
-            Create a shared PKR ledger for roommates, a trip, or lunch friends.
+            Create a shared group for roommates, a trip, or lunch friends.
           </p>
         }
       >

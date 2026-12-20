@@ -3,10 +3,12 @@ import { ArrowRight, Check, Loader2, Plus } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 export type PrimaryButtonAdornment = "none" | "arrow" | "check" | "amount";
+export type PrimaryButtonVariant = "default" | "danger";
 
 export interface PrimaryButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement> {
   adornment?: PrimaryButtonAdornment;
+  variant?: PrimaryButtonVariant;
   /** Formatted PKR total shown beside a dot separator when `adornment="amount"`. */
   amountLabel?: string;
   loading?: boolean;
@@ -15,6 +17,7 @@ export interface PrimaryButtonProps
 
 export function PrimaryButton({
   adornment = "none",
+  variant = "default",
   amountLabel,
   loading = false,
   disabled = false,
@@ -25,6 +28,16 @@ export function PrimaryButton({
 }: PrimaryButtonProps) {
   const isDisabled = disabled || loading;
 
+  const variantClasses =
+    variant === "danger"
+      ? "focus-visible:outline-status-owes-text"
+      : "focus-visible:outline-background-dark";
+
+  const activeSurfaceClasses =
+    variant === "danger"
+      ? "cursor-pointer bg-status-owes-text text-white shadow-[0px_4px_6px_-1px_rgba(190,18,60,0.18),0px_2px_4px_-2px_rgba(190,18,60,0.12)] hover:bg-[#9f1239] active:bg-[#881337]"
+      : "cursor-pointer bg-background-dark text-white shadow-[0px_4px_6px_-1px_rgba(0,0,0,0.1),0px_2px_4px_-2px_rgba(0,0,0,0.1)] hover:bg-surface-dark-card active:bg-black";
+
   return (
     <button
       type={type}
@@ -32,10 +45,11 @@ export function PrimaryButton({
       aria-busy={loading || undefined}
       className={cn(
         "inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-full px-6 text-[14px] leading-[20px] font-semibold transition-colors",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background-dark",
+        "focus-visible:outline-2 focus-visible:outline-offset-2",
+        variantClasses,
         isDisabled
           ? "cursor-not-allowed bg-action-disabled text-[#8e9192]"
-          : "cursor-pointer bg-background-dark text-white shadow-[0px_4px_6px_-1px_rgba(0,0,0,0.1),0px_2px_4px_-2px_rgba(0,0,0,0.1)] hover:bg-surface-dark-card active:bg-black",
+          : activeSurfaceClasses,
         className,
       )}
       {...props}

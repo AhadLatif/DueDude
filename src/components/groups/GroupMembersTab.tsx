@@ -1,7 +1,15 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
-import { Check, Copy, Link2, Pencil, UserMinus, UserPlus } from "lucide-react";
+import { useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  Copy,
+  Link2,
+  MoreVertical,
+  Pencil,
+  UserMinus,
+  UserPlus,
+} from "lucide-react";
 import {
   addOfflineMemberAction,
   type GroupActionResult,
@@ -19,6 +27,7 @@ import {
   useToast,
 } from "@/components/ui";
 import type { GroupRole } from "@/db/schema";
+import { cn } from "@/lib/cn";
 import { formatShortTimestamp } from "@/lib/dates";
 import type { GroupMemberProfile } from "@/lib/groups/group-queries";
 import {
@@ -50,6 +59,256 @@ function getMemberStatusText(netPaisa: number): string {
   if (netPaisa > 0) return "GETS BACK";
   if (netPaisa < 0) return "OWES GROUP";
   return "SETTLED";
+}
+
+interface MemberRowMenuProps {
+  readonly memberName: string;
+  readonly isGuest: boolean;
+  readonly canRemove: boolean;
+  readonly onRename: () => void;
+  readonly onRemove: () => void;
+}
+
+/**
+ * Compact kebab popover menu for owner-only member actions (Rename offline member, Remove member).
+ * Uses native `popover="auto"` top-layer light dismiss and CSS Anchor Positioning with a
+ * viewport-clamped fixed fallback for browsers without `position-area`.
+ */
+function MemberRowMenu({
+  memberName,
+  isGuest,
+  canRemove,
+  onRename,
+  onRemove,
+}: MemberRowMenuProps) {
+  const popoverId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    const pop = popoverRef.current;
+    if (!pop) return;
+
+    const usesNativeAnchor =
+      typeof CSS !== "undefined" &&
+      typeof CSS.supports === "function" &&
+      CSS.supports("position-area: block-end");
+
+    function syncFallbackPosition() {
+      const el = popoverRef.current;
+      const trigger = triggerRef.current;
+      if (!el || !trigger || usesNativeAnchor) return;
+
+      const rect = trigger.getBoundingClientRect();
+      const menuWidth = el.offsetWidth || 212;
+      const menuHeight = el.offsetHeight || (isGuest ? 96 : 52);
+      const margin = 12;
+
+      const clampedLeft = Math.min(
+        Math.max(margin, rect.right - menuWidth),
+        Math.max(margin, window.innerWidth - menuWidth - margin),
+      );
+      const fitsBelow = rect.bottom + 6 + menuHeight <= window.innerHeight - margin;
+      const top = fitsBelow
+        ? rect.bottom + 6
+        : Math.max(margin, rect.top - menuHeight - 6);
+
+      el.style.position = "fixed";
+      el.style.inset = "auto";
+      el.style.margin = "0";
+      el.style.left = `${clampedLeft}px`;
+      el.style.top = `${top}px`;
+    }
+
+    function handleFallbackScroll() {
+      const el = popoverRef.current;
+      if (el && el.matches(":popover-open")) {
+        try {
+          el.hidePopover();
+        } catch {
+          // Ignore if already closed.
+        }
+      }
+    }
+
+    function handleToggle(event: Event) {
+      const nextOpen = (event as ToggleEvent).newState === "open";
+      setIsOpen(nextOpen);
+      if (nextOpen && !usesNativeAnchor) {
+        syncFallbackPosition();
+        window.addEventListener("scroll", handleFallbackScroll, {
+          passive: true,
+          capture: true,
+        });
+      } else {
+        window.removeEventListener("scroll", handleFallbackScroll, {
+          capture: true,
+        });
+      }
+    }
+
+    pop.addEventListener("toggle", handleToggle);
+    return () => {
+      pop.removeEventListener("toggle", handleToggle);
+      window.removeEventListener("scroll", handleFallbackScroll, {
+        capture: true,
+      });
+    };
+  }, [isGuest]);
+
+  function closePopover(restoreFocus = false) {
+    const pop = popoverRef.current;
+    if (pop && typeof pop.hidePopover === "function") {
+      try {
+        pop.hidePopover();
+      } catch {
+        // Ignore if already closed.
+      }
+    }
+    if (restoreFocus) {
+      triggerRef.current?.focus();
+    }
+  }
+
+  function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      closePopover(true);
+      return;
+    }
+
+    if (
+      !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) ||
+      !popoverRef.current
+    ) {
+      return;
+    }
+
+    const items = Array.from(
+      popoverRef.current.querySelectorAll<HTMLElement>(
+        'button[role="menuitem"]:not([disabled])',
+      ),
+    );
+    if (items.length === 0) return;
+
+    event.preventDefault();
+    const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+    let nextIndex = 0;
+
+    if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = items.length - 1;
+    } else if (event.key === "ArrowDown") {
+      nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
+    } else if (event.key === "ArrowUp") {
+      nextIndex =
+        currentIndex <= 0 ? items.length - 1 : (currentIndex - 1) % items.length;
+    }
+
+    items[nextIndex]?.focus();
+  }
+
+  return (
+    <div className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        popoverTarget={popoverId}
+        popoverTargetAction="toggle"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-label={`Actions for ${memberName}`}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (!isOpen) {
+              triggerRef.current?.click();
+            }
+            requestAnimationFrame(() => {
+              const items = popoverRef.current?.querySelectorAll<HTMLElement>(
+                'button[role="menuitem"]:not([disabled])',
+              );
+              if (!items || items.length === 0) return;
+              const target =
+                event.key === "ArrowUp" ? items[items.length - 1] : items[0];
+              target?.focus();
+            });
+          }
+        }}
+        className={cn(
+          "touch-target inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none",
+          isOpen
+            ? "bg-surface-navigation text-text-primary"
+            : "text-text-secondary hover:bg-surface-navigation hover:text-text-primary",
+        )}
+      >
+        <MoreVertical className="size-4" aria-hidden="true" />
+      </button>
+
+      <div
+        ref={popoverRef}
+        id={popoverId}
+        popover="auto"
+        role="menu"
+        aria-label={`Actions for ${memberName}`}
+        onKeyDown={handleMenuKeyDown}
+        className="duedude-row-menu w-[212px] rounded-[16px] border border-border-navigation bg-white p-1.5 text-text-primary shadow-[0_14px_34px_-6px_rgba(17,17,17,0.16),0_4px_12px_-2px_rgba(17,17,17,0.06)]"
+      >
+        {isGuest ? (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                closePopover(false);
+                onRename();
+              }}
+              className="flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-[11px] px-3 py-2 text-left text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-navigation focus-visible:bg-surface-navigation focus-visible:outline-none"
+            >
+              <Pencil
+                className="size-3.5 shrink-0 text-text-secondary"
+                aria-hidden="true"
+              />
+              <span>Rename member</span>
+            </button>
+            <hr className="my-1 border-border-navigation/80" />
+          </>
+        ) : null}
+
+        <button
+          type="button"
+          role="menuitem"
+          disabled={!canRemove}
+          onClick={() => {
+            if (!canRemove) return;
+            closePopover(false);
+            onRemove();
+          }}
+          className={cn(
+            "flex min-h-10 w-full items-start gap-2.5 rounded-[11px] px-3 py-2 text-left text-[13px] font-semibold transition-colors focus-visible:outline-none",
+            canRemove
+              ? "cursor-pointer text-status-owes-text hover:bg-status-owes-bg focus-visible:bg-status-owes-bg"
+              : "cursor-not-allowed text-status-owes-text/45",
+          )}
+        >
+          <UserMinus
+            className="mt-0.5 size-3.5 shrink-0"
+            aria-hidden="true"
+          />
+          <span className="min-w-0">
+            <span className="block leading-[18px]">Remove member</span>
+            {!canRemove ? (
+              <span className="mt-0.5 block text-[11px] leading-[15px] font-normal text-text-secondary">
+                Settle to PKR 0.00 first
+              </span>
+            ) : null}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -113,11 +372,32 @@ export function GroupMembersTab({
   const [renameTarget, setRenameTarget] = useState<GroupMemberProfile | null>(
     null,
   );
+  // Keep modal target snapshots frozen while SheetModal plays its 260ms exit transition
+  // so the form stays mounted instead of collapsing height mid-close.
+  const [displayRenameTarget, setDisplayRenameTarget] =
+    useState<GroupMemberProfile | null>(null);
   const [renameInput, setRenameInput] = useState("");
+  const [showRenameError, setShowRenameError] = useState(false);
 
   const [removeTarget, setRemoveTarget] = useState<GroupMemberProfile | null>(
     null,
   );
+  const [displayRemoveTarget, setDisplayRemoveTarget] =
+    useState<GroupMemberProfile | null>(null);
+  const [showRemoveError, setShowRemoveError] = useState(false);
+
+  function openRenameModal(member: GroupMemberProfile) {
+    setRenameTarget(member);
+    setDisplayRenameTarget(member);
+    setRenameInput(member.fullName);
+    setShowRenameError(false);
+  }
+
+  function openRemoveModal(member: GroupMemberProfile) {
+    setRemoveTarget(member);
+    setDisplayRemoveTarget(member);
+    setShowRemoveError(false);
+  }
 
   const {
     inviteUrl,
@@ -161,6 +441,7 @@ export function GroupMembersTab({
 
   const [renameState, renameFormAction, isRenaming] = useActionState(
     async (prevState: GroupActionResult, formData: FormData) => {
+      setShowRenameError(true);
       if (demo) {
         const rawTarget = formData.get("targetUserId");
         const rawName = formData.get("fullName");
@@ -180,6 +461,7 @@ export function GroupMembersTab({
 
   const [removeState, removeFormAction, isRemoving] = useActionState(
     async (prevState: GroupActionResult, formData: FormData) => {
+      setShowRemoveError(true);
       if (demo) {
         const rawTarget = formData.get("targetUserId");
         return demo.removeMember(
@@ -338,41 +620,13 @@ export function GroupMembersTab({
                   </div>
 
                   {isOwner && !member.isCurrentUser ? (
-                    <div className="flex items-center gap-1">
-                      {member.isGuest ? (
-                        <button
-                          type="button"
-                          aria-label={`Rename ${member.fullName}`}
-                          title={`Rename ${member.fullName}`}
-                          onClick={() => {
-                            setRenameTarget(member);
-                            setRenameInput(member.fullName);
-                          }}
-                          className="touch-target inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border-navigation text-text-secondary transition-colors hover:bg-surface-navigation hover:text-text-primary focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none"
-                        >
-                          <Pencil className="size-3.5" aria-hidden="true" />
-                        </button>
-                      ) : null}
-
-                      <button
-                        type="button"
-                        disabled={!canRemove}
-                        title={
-                          canRemove
-                            ? `Remove ${member.fullName}`
-                            : "Member must settle to PKR 0.00 before removal"
-                        }
-                        aria-label={
-                          canRemove
-                            ? `Remove ${member.fullName}`
-                            : `Cannot remove ${member.fullName} until settled`
-                        }
-                        onClick={() => setRemoveTarget(member)}
-                        className="touch-target inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border-navigation text-text-secondary transition-colors hover:border-status-owes-border hover:bg-status-owes-bg hover:text-status-owes-text focus-visible:ring-2 focus-visible:ring-background-dark/25 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-35"
-                      >
-                        <UserMinus className="size-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
+                    <MemberRowMenu
+                      memberName={member.fullName}
+                      isGuest={member.isGuest}
+                      canRemove={canRemove}
+                      onRename={() => openRenameModal(member)}
+                      onRemove={() => openRemoveModal(member)}
+                    />
                   ) : null}
                 </div>
               </li>
@@ -498,16 +752,18 @@ export function GroupMembersTab({
         size="dialog"
         preventBackdropClose={isRenaming}
       >
-        {renameTarget ? (
+        {displayRenameTarget ? (
           <form action={renameFormAction} className="flex flex-col gap-4">
             <input type="hidden" name="groupId" value={groupId} />
             <input
               type="hidden"
               name="targetUserId"
-              value={renameTarget.userId}
+              value={displayRenameTarget.userId}
             />
 
-            {renameState.status === "error" && renameState.message ? (
+            {showRenameError &&
+            renameState.status === "error" &&
+            renameState.message ? (
               <div
                 role="alert"
                 className="rounded-[14px] border border-status-owes-border bg-status-owes-bg px-3.5 py-2.5 text-[13px] font-medium text-status-owes-text"
@@ -544,30 +800,32 @@ export function GroupMembersTab({
         size="dialog"
         preventBackdropClose={isRemoving}
       >
-        {removeTarget ? (
+        {displayRemoveTarget ? (
           <form action={removeFormAction} className="flex flex-col gap-5">
             <input type="hidden" name="groupId" value={groupId} />
             <input
               type="hidden"
               name="targetUserId"
-              value={removeTarget.userId}
+              value={displayRemoveTarget.userId}
             />
             <p className="text-[14px] leading-[20px] text-text-form-label">
-              Remove <strong>{removeTarget.fullName}</strong> from{" "}
+              Remove <strong>{displayRemoveTarget.fullName}</strong> from{" "}
               <strong>{groupName}</strong>? Their balance is PKR 0.00, and past
               shared bills will stay intact.
             </p>
 
-            {removeState.status === "error" && removeState.message ? (
+            {showRemoveError &&
+            removeState.status === "error" &&
+            removeState.message ? (
               <div
                 role="alert"
-                className="rounded-[16px] bg-status-owes-bg px-4 py-3 text-[13px] font-medium text-status-owes-text"
+                className="rounded-[16px] border border-status-owes-border bg-status-owes-bg px-4 py-3 text-[13px] font-medium text-status-owes-text"
               >
                 {removeState.message}
               </div>
             ) : null}
 
-            <PrimaryButton type="submit" loading={isRemoving}>
+            <PrimaryButton type="submit" variant="danger" loading={isRemoving}>
               Remove Member
             </PrimaryButton>
           </form>
